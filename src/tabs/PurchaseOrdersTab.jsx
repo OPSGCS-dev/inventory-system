@@ -20,6 +20,7 @@ import {
   canIssuePurchaseOrder,
   canClosePo,
   canViewPoHistory,
+  canDownloadPoPdf,
   canReopenRejected,
   workStatusEntries,
   statusOptions,
@@ -1826,6 +1827,11 @@ function PurchaseOrdersTab({
               <a className="btn-secondary" href={r.receipt_file_url} target="_blank" rel="noreferrer">
                 {poHasServices(r) && !poHasParts(r) ? 'View Service Report' : poHasParts(r) && !poHasServices(r) ? 'View Photo' : 'View Receipt File'}
               </a>
+            )}
+            {canDownloadPoPdf(loggedInUser, r) && !(isApprovedOrLater(r.status) && canIssuePurchaseOrder(loggedInUser, r)) && (
+              <button className="btn-secondary" onClick={() => downloadPoPdf(r)} disabled={emailBusy}>
+                Download PDF
+              </button>
             )}
             {isApprovedOrLater(r.status) && canIssuePurchaseOrder(loggedInUser, r) && (
               <>

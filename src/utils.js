@@ -1040,6 +1040,14 @@ export function canManagePayment(user, request) {
   return !request || isEntityAllowed(user, 'payment', request.project_id)
 }
 
+// Downloading the PO's PDF: the Purchaser (who can also print and email it, from approval on) and, once the PO is
+// issued, accounting -- Invoice Matching and Payment -- who need it to check invoices against (limited to their own
+// entities like those roles are). Download only; printing and emailing the vendor stay with the Purchaser.
+export function canDownloadPoPdf(user, request) {
+  if (!request?.po_number || (request.status !== 'issued' && request.status !== 'closed')) return false
+  return canMatchInvoices(user, request) || canManagePayment(user, request)
+}
+
 export function isApprovedOrLater(status) {
   return ['approved', 'issued', 'closed'].includes(status)
 }

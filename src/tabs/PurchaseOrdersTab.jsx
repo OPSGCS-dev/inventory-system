@@ -552,6 +552,7 @@ function PurchaseOrdersTab({
   const [poDateSort, setPoDateSort] = useState('desc') // newest first, as loaded
   // Search box: every word typed has to appear somewhere in the request (see poSearchText).
   const [poSearch, setPoSearch] = useState('')
+  const [poInvoiceFilter, setPoInvoiceFilter] = useState('') // '' = all, 'none' = no invoice attached, 'has' = has one
   const poSearchText = (r) => {
     const lines = r.purchase_request_lines || []
     return [
@@ -582,6 +583,7 @@ function PurchaseOrdersTab({
     let list = visiblePurchaseRequests
     if (poDateFrom) list = list.filter((r) => localDay(r.created_at) >= poDateFrom)
     if (poDateTo) list = list.filter((r) => localDay(r.created_at) <= poDateTo)
+    if (poInvoiceFilter) list = list.filter((r) => ((r.invoices || []).length > 0) === (poInvoiceFilter === 'has'))
     const words = poSearch.trim().toLowerCase().split(/\s+/).filter(Boolean)
     if (words.length) {
       list = list.filter((r) => {
@@ -592,7 +594,7 @@ function PurchaseOrdersTab({
     const dir = poDateSort === 'asc' ? 1 : -1
     return [...list].sort((a, b) => (new Date(a.created_at) - new Date(b.created_at)) * dir)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visiblePurchaseRequests, poDateFrom, poDateTo, poDateSort, poSearch, users, programs])
+  }, [visiblePurchaseRequests, poDateFrom, poDateTo, poDateSort, poSearch, poInvoiceFilter, users, programs])
   // Excel-style filters on the list's columns (the ▾ on each heading): they narrow what the dates and the
   // header dropdowns already let through, and start clean on each view (My Recs for Approval, ...).
   const poColumns = useMemo(
@@ -2900,6 +2902,16 @@ function PurchaseOrdersTab({
                 </option>
               ))}
             </select>
+            <select
+              value={poInvoiceFilter}
+              onChange={(e) => setPoInvoiceFilter(e.target.value)}
+              title="Show only POs with or without an invoice attached"
+              aria-label="Filter by invoice attached"
+            >
+              <option value="">Invoice: any</option>
+              <option value="none">No invoice attached</option>
+              <option value="has">Invoice attached</option>
+            </select>
             <select value={poProjectFilter} onChange={(e) => setPoProjectFilter(e.target.value)}>
               <option value="">All Entities</option>
               {projects.map((p) => (
@@ -3079,7 +3091,7 @@ function PurchaseOrdersTab({
                             className="btn-primary po-action-btn"
                             onClick={() => openPo(r.id, shownPurchaseRequests.map((x) => x.id))}
                           >
-                            Upload Invoice
+                            {(r.invoices || []).length > 0 ? 'Modify Invoice / Receipt' : 'Upload Invoice'}
                           </button>
                         )}
                         {r.status === 'issued' && canConfirmReceipt(loggedInUser, r) && (

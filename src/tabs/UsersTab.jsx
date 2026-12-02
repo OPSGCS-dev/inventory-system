@@ -1,6 +1,33 @@
 import { useEffect, useState } from 'react'
-import { PO_ROLE_OPTIONS, ENTITY_SCOPED_ROLES, userDisplayName } from '../utils'
+import { PO_ROLE_OPTIONS, ENTITY_SCOPED_ROLES, userDisplayName, programLabel } from '../utils'
 import { vendorAddressLines } from '../vendorFields'
+
+// Admin > Sites: the other entities a site is also available to on a PO (a closed list of checkboxes under a summary).
+function AlsoEntitiesPicker({ site, entities, onChange }) {
+  const chosen = (site.also_project_ids || []).filter((id) => id !== site.project_id)
+  const names = entities.filter((p) => chosen.includes(p.id)).map((p) => p.name)
+  return (
+    <details>
+      <summary style={{ cursor: 'pointer' }}>
+        {names.length === 0 ? <span className="sub">None</span> : names.length <= 2 ? names.join(', ') : `${names.length} entities`}
+      </summary>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '6px 0' }}>
+        {entities
+          .filter((p) => p.id !== site.project_id)
+          .map((p) => (
+            <label key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0, fontWeight: 'normal' }}>
+              <input
+                type="checkbox"
+                checked={chosen.includes(p.id)}
+                onChange={(e) => onChange(e.target.checked ? [...chosen, p.id] : chosen.filter((id) => id !== p.id))}
+              />
+              {p.name}
+            </label>
+          ))}
+      </div>
+    </details>
+  )
+}
 
 // Compact "add one at a time" control instead of a tall multi-select: a
 // one-line dropdown + Add button, with already-assigned entities shown as
@@ -106,6 +133,14 @@ function UsersTab({
   updateDraftBudgetSubcategoryField,
   savingBudgetSubcategories,
   handleSaveBudgetSubcategories,
+  initiativesReady,
+  draftBudgetInitiatives,
+  addDraftBudgetInitiativeRow,
+  removeDraftBudgetInitiativeRow,
+  updateDraftBudgetInitiativeField,
+  savingBudgetInitiatives,
+  handleSaveBudgetInitiatives,
+  handleDeleteBudgetInitiative,
   vendors,
   showVendorForm,
   editingVendorId,
@@ -136,10 +171,13 @@ function UsersTab({
   handleAddProject,
   handleUpdateProjectCode,
   handleUpdateProjectNoSite,
+  handleUpdateProjectCanRebill,
   draftSubProjects,
   addDraftSubProjectRow,
   removeDraftSubProjectRow,
   updateDraftSubProjectField,
+  siteExtraEntitiesReady,
+  makeAllSitesAvailableTo,
   savingSubProjects,
   handleSaveSubProjects,
   handleExportAdminData,
@@ -165,6 +203,7 @@ function UsersTab({
   const [passwordCopied, setPasswordCopied] = useState(false)
   const [vendorPasswordCopied, setVendorPasswordCopied] = useState(false)
   const [vendorSearch, setVendorSearch] = useState('')
+  const [shareEntityId, setShareEntityId] = useState('')
 
   async function copyVendorPassword() {
     try {
@@ -550,11 +589,13 @@ function UsersTab({
       {programs.length > 0 && (
         <div className="card">
           <div className="card-header">
-            <h2>Projects ({programs.length})</h2>
+            <h2>Budget Types ({programs.length})</h2>
             <p className="sub" style={{ margin: 0 }}>
-              The top layer: every PO belongs to a project. Each project has its own entities, its own budget
-              categories (below) and the email address vendors send invoices to. Spare-parts inventory is only
-              kept for the entities of a project marked "Keeps inventory". Changes here save as you make them.
+              The top layer: every PO belongs to a budget type. Each budget type has its own entities, its own budget
+              categories and sub-categories (below) and the email address vendors send invoices to; a PO can only use
+              the entities and categories of its budget type. Spare-parts inventory is only kept for the entities of a
+              budget type marked "Keeps inventory". A retired budget type is not offered on new POs but keeps the POs and
+              budget already on it. Changes here save as you make them.
             </p>
           </div>
           {programs.map((g) => {
@@ -565,7 +606,7 @@ function UsersTab({
               <div key={g.id} style={{ borderTop: '1px solid var(--border)', padding: '12px 0' }}>
                 <div className="field-row">
                   <div>
-                    <label htmlFor={`program_name_${g.id}`}>Project name</label>
+                    <label htmlFor={`program_name_${g.id}`}>Budget type name</label>
                     <input
                       id={`program_name_${g.id}`}
                       type="text"
@@ -603,6 +644,22 @@ function UsersTab({
                       </span>
                     </div>
                   </div>
+                  {'active' in g && (
+                    <div>
+                      <label>Active</label>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 42 }}>
+                        <input
+                          type="checkbox"
+                          checked={g.active !== false}
+                          onChange={(e) => handleUpdateProgram(g.id, { active: e.target.checked })}
+                          aria-label={`${g.name} is active`}
+                        />
+                        <span className="sub" style={{ margin: 0 }}>
+                          Untick to retire it (hidden on new POs)
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div style={{ marginTop: 8 }}>
                   <span className="sub" style={{ margin: 0 }}>
@@ -655,7 +712,10 @@ function UsersTab({
           <h2>Budget Categories {draftBudgetCategories.length ? `(${draftBudgetCategories.length})` : ''}</h2>
           {programs.length > 0 && (
             <p className="sub" style={{ margin: 0 }}>
-              Each project has its own list; a PO can only use the categories of its project.
+              Each budget type has its own list; a PO can only use the categories of its budget type. A retired category
+              is hidden on new POs but stays on the POs that have it. "Re-bills" marks a category (the O&M Overage ones)
+              whose POs, when issued by an entity that can re-bill (FLOPS), are re-billed to another entity. Save after
+              changing either.
             </p>
           )}
         </div>
@@ -665,19 +725,23 @@ function UsersTab({
             <colgroup>
               {programs.length > 0 && <col style={{ width: '30%' }} />}
               <col />
+              {draftBudgetCategories.some((c) => 'rebills' in c) && <col style={{ width: '90px' }} />}
+              {draftBudgetCategories.some((c) => 'active' in c) && <col style={{ width: '90px' }} />}
               <col className="col-last" />
             </colgroup>
             <thead>
               <tr className="header-row">
-                {programs.length > 0 && <th>Project</th>}
+                {programs.length > 0 && <th>Budget Type</th>}
                 <th>Name</th>
+                {draftBudgetCategories.some((c) => 'rebills' in c) && <th title="POs from an entity that can re-bill are re-billed to another entity">Re-bills</th>}
+                {draftBudgetCategories.some((c) => 'active' in c) && <th title="Untick to retire: hidden on new POs">Active</th>}
                 <th className="col-last"></th>
               </tr>
             </thead>
             <tbody>
               {draftBudgetCategories.length === 0 ? (
                 <tr>
-                  <td className="empty" colSpan={programs.length > 0 ? 3 : 2}>
+                  <td className="empty" colSpan={programs.length > 0 ? 5 : 4}>
                     No budget categories yet.
                   </td>
                 </tr>
@@ -694,13 +758,13 @@ function UsersTab({
                     {programs.length > 0 && (
                       <td>
                         {c._existing ? (
-                          programs.find((g) => g.id === c.program_id)?.name || '—'
+                          programLabel(programs.find((g) => g.id === c.program_id)) || '—'
                         ) : (
                           <select
                             value={c.program_id ?? ''}
                             onChange={(e) => updateDraftBudgetCategoryField(i, 'program_id', Number(e.target.value))}
                           >
-                            {programs.map((g) => (
+                            {programs.filter((g) => g.active !== false).map((g) => (
                               <option value={g.id} key={g.id}>
                                 {g.name}
                               </option>
@@ -716,6 +780,30 @@ function UsersTab({
                         onChange={(e) => updateDraftBudgetCategoryField(i, 'name', e.target.value)}
                       />
                     </td>
+                    {draftBudgetCategories.some((x) => 'rebills' in x) && (
+                      <td className="center-cell">
+                        {c._existing && !('rebills' in c) ? null : (
+                          <input
+                            type="checkbox"
+                            checked={Boolean(c.rebills)}
+                            onChange={(e) => updateDraftBudgetCategoryField(i, 'rebills', e.target.checked)}
+                            aria-label={`${c.name} is re-billed`}
+                          />
+                        )}
+                      </td>
+                    )}
+                    {draftBudgetCategories.some((x) => 'active' in x) && (
+                      <td className="center-cell">
+                        {c._existing && !('active' in c) ? null : (
+                          <input
+                            type="checkbox"
+                            checked={c.active !== false}
+                            onChange={(e) => updateDraftBudgetCategoryField(i, 'active', e.target.checked)}
+                            aria-label={`${c.name} is active`}
+                          />
+                        )}
+                      </td>
+                    )}
                     <td className="col-last">
                       {c._existing ? (
                         <button className="del-btn" onClick={() => handleDeleteBudgetCategory(c)}>
@@ -754,26 +842,40 @@ function UsersTab({
         <div className="sheet-wrap">
           <table className="sheet">
             <colgroup>
-              <col style={{ width: '30%' }} />
+              <col style={{ width: '38%' }} />
               <col />
+              {draftBudgetSubcategories.some((c) => 'active' in c) && <col style={{ width: '90px' }} />}
               <col className="col-last" />
             </colgroup>
             <thead>
               <tr className="header-row">
                 <th>Budget Category</th>
                 <th>Name</th>
+                {draftBudgetSubcategories.some((c) => 'active' in c) && <th title="Untick to retire: hidden on new POs">Active</th>}
                 <th className="col-last"></th>
               </tr>
             </thead>
             <tbody>
               {draftBudgetSubcategories.length === 0 ? (
                 <tr>
-                  <td className="empty" colSpan={3}>
+                  <td className="empty" colSpan={4}>
                     No sub-categories yet.
                   </td>
                 </tr>
               ) : (
-                draftBudgetSubcategories.map((c, i) => (
+                [...draftBudgetSubcategories]
+                  .map((c, i) => ({ c, i }))
+                  .sort((a, b) => {
+                    // Grouped by budget type and category, in the order they were entered.
+                    const catA = draftBudgetCategories.find((x) => x._existing && x.id === a.c.category_id)
+                    const catB = draftBudgetCategories.find((x) => x._existing && x.id === b.c.category_id)
+                    const pa = programs.findIndex((g) => g.id === catA?.program_id)
+                    const pb = programs.findIndex((g) => g.id === catB?.program_id)
+                    if (pa !== pb) return pa - pb
+                    if (a.c.category_id !== b.c.category_id) return (a.c.category_id || 0) - (b.c.category_id || 0)
+                    return a.i - b.i
+                  })
+                  .map(({ c, i }) => (
                   <tr key={c._existing ? c.id : c._tempId}>
                     <td>
                       <select
@@ -786,7 +888,7 @@ function UsersTab({
                           .filter((cat) => cat._existing)
                           .map((cat) => (
                             <option value={cat.id} key={cat.id}>
-                              {programs.length > 0 ? `${programs.find((g) => g.id === cat.program_id)?.name || ''} — ` : ''}
+                              {programs.length > 0 ? `${programLabel(programs.find((g) => g.id === cat.program_id))} — ` : ''}
                               {cat.name}
                             </option>
                           ))}
@@ -799,6 +901,18 @@ function UsersTab({
                         onChange={(e) => updateDraftBudgetSubcategoryField(i, 'name', e.target.value)}
                       />
                     </td>
+                    {draftBudgetSubcategories.some((x) => 'active' in x) && (
+                      <td className="center-cell">
+                        {c._existing && !('active' in c) ? null : (
+                          <input
+                            type="checkbox"
+                            checked={c.active !== false}
+                            onChange={(e) => updateDraftBudgetSubcategoryField(i, 'active', e.target.checked)}
+                            aria-label={`${c.name} is active`}
+                          />
+                        )}
+                      </td>
+                    )}
                     <td className="col-last">
                       {!c._existing && (
                         <button className="del-btn" onClick={() => removeDraftBudgetSubcategoryRow(i)}>
@@ -830,6 +944,108 @@ function UsersTab({
           </button>
         </div>
       </div>
+
+      {initiativesReady && (
+        <div className="card">
+          <div className="card-header">
+            <h2>Budget Initiatives {draftBudgetInitiatives.length ? `(${draftBudgetInitiatives.length})` : ''}</h2>
+          </div>
+          <div className="sub" style={{ margin: '0 0 8px' }}>
+            Under a sub-category such as Planned Initiatives. A PO that picks a sub-category with initiatives has to pick
+            one. Untick Active to stop offering one on new POs (POs that already use it keep it).
+          </div>
+
+          <div className="sheet-wrap">
+            <table className="sheet">
+              <colgroup>
+                <col style={{ width: '42%' }} />
+                <col />
+                <col style={{ width: '90px' }} />
+                <col className="col-last" />
+              </colgroup>
+              <thead>
+                <tr className="header-row">
+                  <th>Sub-Category</th>
+                  <th>Initiative</th>
+                  <th title="Untick to retire: hidden on new POs">Active</th>
+                  <th className="col-last"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {draftBudgetInitiatives.length === 0 ? (
+                  <tr>
+                    <td className="empty" colSpan={4}>
+                      No initiatives yet.
+                    </td>
+                  </tr>
+                ) : (
+                  [...draftBudgetInitiatives]
+                    .map((c, i) => ({ c, i }))
+                    .sort((a, b) => (a.c.subcategory_id || 0) - (b.c.subcategory_id || 0) || a.i - b.i)
+                    .map(({ c, i }) => (
+                      <tr key={c._existing ? c.id : c._tempId}>
+                        <td>
+                          <select
+                            value={c.subcategory_id ?? ''}
+                            onChange={(e) => updateDraftBudgetInitiativeField(i, 'subcategory_id', Number(e.target.value))}
+                          >
+                            {draftBudgetSubcategories
+                              .filter((sc) => sc._existing)
+                              .map((sc) => {
+                                const cat = draftBudgetCategories.find((x) => x._existing && x.id === sc.category_id)
+                                const type = programs.find((g) => g.id === cat?.program_id)
+                                return (
+                                  <option value={sc.id} key={sc.id}>
+                                    {programs.length > 0 ? `${programLabel(type)} — ` : ''}
+                                    {cat?.name} / {sc.name}
+                                  </option>
+                                )
+                              })}
+                          </select>
+                        </td>
+                        <td>
+                          <input
+                            type="text"
+                            value={c.name}
+                            onChange={(e) => updateDraftBudgetInitiativeField(i, 'name', e.target.value)}
+                          />
+                        </td>
+                        <td className="center-cell">
+                          <input
+                            type="checkbox"
+                            checked={c.active !== false}
+                            onChange={(e) => updateDraftBudgetInitiativeField(i, 'active', e.target.checked)}
+                            aria-label={`${c.name} is active`}
+                          />
+                        </td>
+                        <td className="col-last">
+                          {c._existing ? (
+                            <button className="del-btn" onClick={() => handleDeleteBudgetInitiative(c)}>
+                              Delete
+                            </button>
+                          ) : (
+                            <button className="del-btn" onClick={() => removeDraftBudgetInitiativeRow(i)}>
+                              Remove
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="edit-toolbar" style={{ marginTop: 12 }}>
+            <button className="btn-primary" onClick={handleSaveBudgetInitiatives} disabled={savingBudgetInitiatives}>
+              {savingBudgetInitiatives ? 'Saving…' : 'Save'}
+            </button>
+            <button className="btn-secondary" onClick={addDraftBudgetInitiativeRow} disabled={savingBudgetInitiatives}>
+              + Add Initiative
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="card">
         <div className="card-header">
@@ -1106,7 +1322,7 @@ function UsersTab({
           {programs.length > 0 && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, margin: '8px 0' }}>
               <span className="sub" style={{ margin: 0 }}>
-                In project:
+                In budget type:
               </span>
               {programs.map((g) => (
                 <label key={g.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, margin: 0 }}>
@@ -1136,14 +1352,18 @@ function UsersTab({
               {programs.length > 0 && <col style={{ width: '35%' }} />}
               <col style={{ width: '20%' }} />
               {projects.some((p) => 'po_no_site' in p) && <col style={{ width: '18%' }} />}
+              {projects.some((p) => 'can_rebill' in p) && <col style={{ width: '18%' }} />}
             </colgroup>
             <thead>
               <tr className="header-row">
                 <th>Name</th>
-                {programs.length > 0 && <th>Projects</th>}
+                {programs.length > 0 && <th>Budget Types</th>}
                 <th>PO Code</th>
                 {projects.some((p) => 'po_no_site' in p) && (
                   <th title="Tick for a ground-mount entity: the PO form won't ask which site a PO is for.">No site question on POs</th>
+                )}
+                {projects.some((p) => 'can_rebill' in p) && (
+                  <th title="Tick for an entity that re-bills expenses to other entities (Firelight Operations LP): its POs under a re-billing category (O&M Overage) are re-billed to another entity, and then count against that entity's budget.">Can re-bill expenses</th>
                 )}
               </tr>
             </thead>
@@ -1187,6 +1407,15 @@ function UsersTab({
                         />
                       </td>
                     )}
+                    {'can_rebill' in p && (
+                      <td className="center-cell">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(p.can_rebill)}
+                          onChange={(e) => handleUpdateProjectCanRebill(p.id, e.target.checked)}
+                        />
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
@@ -1201,27 +1430,63 @@ function UsersTab({
           <p className="sub" style={{ margin: 0 }}>
             Individual sites within an Entity (e.g. Firelight Solar LP's rooftops) — only used
             when creating Purchase Requests. Spares inventory stays tracked at the Entity level.
+            {siteExtraEntitiesReady && ' A site belongs to one Entity but can also be made available to others (e.g. Firelight Operations LP).'}
+            {programs.length > 0 && ' A PO only offers a site under the budget types its own Entity is in (Budget Types, above), so Firelight Operations LP sees the rooftop sites under Rooftop and the ground-mount sites under Ground Mount.'}
           </p>
+          {!siteExtraEntitiesReady && (
+            <p className="sub" style={{ margin: '6px 0 0' }}>
+              To make a site available to more than one Entity, run add_site_extra_entities.sql in Supabase, then reload this page.
+            </p>
+          )}
         </div>
+
+        {siteExtraEntitiesReady && draftSubProjects.length > 0 && (
+          <div className="edit-toolbar" style={{ marginBottom: 12, alignItems: 'center' }}>
+            <label htmlFor="site_share_entity" style={{ margin: 0 }}>Make every site available to</label>
+            <select id="site_share_entity" value={shareEntityId} onChange={(e) => setShareEntityId(e.target.value)}>
+              <option value="">Select an entity…</option>
+              {projects.map((p) => (
+                <option value={p.id} key={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <button
+              className="btn-secondary"
+              disabled={!shareEntityId || savingSubProjects}
+              onClick={() => {
+                makeAllSitesAvailableTo(Number(shareEntityId))
+                setShareEntityId('')
+              }}
+            >
+              Apply
+            </button>
+            <span className="sub">Ticks it on every row below (except that entity's own sites). Press Save to keep it.</span>
+          </div>
+        )}
 
         <div className="sheet-wrap">
           <table className="sheet">
             <colgroup>
               <col style={{ width: '30%' }} />
               <col />
+              {siteExtraEntitiesReady && <col style={{ width: '28%' }} />}
+              {programs.length > 0 && <col style={{ width: '22%' }} />}
               <col className="col-last" />
             </colgroup>
             <thead>
               <tr className="header-row">
                 <th>Entity</th>
                 <th>Name</th>
+                {siteExtraEntitiesReady && <th>Also available to</th>}
+                {programs.length > 0 && <th title="Follows the site's own Entity: change it under Budget Types">Offered under</th>}
                 <th className="col-last"></th>
               </tr>
             </thead>
             <tbody>
               {draftSubProjects.length === 0 ? (
                 <tr>
-                  <td className="empty" colSpan={3}>
+                  <td className="empty" colSpan={(siteExtraEntitiesReady ? 4 : 3) + (programs.length > 0 ? 1 : 0)}>
                     No sites yet.
                   </td>
                 </tr>
@@ -1249,6 +1514,23 @@ function UsersTab({
                         onChange={(e) => updateDraftSubProjectField(i, 'name', e.target.value)}
                       />
                     </td>
+                    {siteExtraEntitiesReady && (
+                      <td>
+                        <AlsoEntitiesPicker
+                          site={sp}
+                          entities={projects}
+                          onChange={(ids) => updateDraftSubProjectField(i, 'also_project_ids', ids)}
+                        />
+                      </td>
+                    )}
+                    {programs.length > 0 && (
+                      <td className="sub">
+                        {programs
+                          .filter((g) => g.active !== false && programSiteIds?.get(g.id)?.has(sp.project_id))
+                          .map((g) => g.name)
+                          .join(', ') || '—'}
+                      </td>
+                    )}
                     <td className="col-last">
                       {!sp._existing && (
                         <button className="del-btn" onClick={() => removeDraftSubProjectRow(i)}>

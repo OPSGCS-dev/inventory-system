@@ -42,6 +42,10 @@ import {
   todayLocal,
   defaultBatchName,
   siteNeedsLocation,
+  entitySites,
+  rebillReady,
+  categoryRebillReady,
+  poRebillRequired,
   paymentBatchLabel,
   computePoTotals,
   canReviewInvoice,
@@ -166,7 +170,7 @@ function App() {
   const [importing, setImporting] = useState(false)
 
   const [projects, setProjects] = useState([])
-  // The top layer above sites, shown as "Project": Regular O&M, Repower - Phase 1, ... Each has its own sites,
+  // The top layer above sites, shown as "Budget Type": Regular Operations – Ground Mount / Rooftop, Repower (was "Project"; see add_budget_types.sql) Each has its own sites,
   // budget categories and invoice email (add_projects_layer.sql). Empty until that SQL has been run, and
   // everything then works as it did before.
   const [programs, setPrograms] = useState([])
@@ -243,6 +247,7 @@ function App() {
   const [poDraftNotes, setPoDraftNotes] = useState('')
   const [poDraftDescription, setPoDraftDescription] = useState('')
   const [poDraftChargeableExpense, setPoDraftChargeableExpense] = useState(false)
+  const [poDraftRebillProjectId, setPoDraftRebillProjectId] = useState(null) // entity a chargeable PO is re-billed to
   const [poDraftInvoiceEmail, setPoDraftInvoiceEmail] = useState(PO_INVOICE_EMAIL)
   const [poDraftVendorQuoteNumber, setPoDraftVendorQuoteNumber] = useState('')
   const [poDraftQuoteFileUrl, setPoDraftQuoteFileUrl] = useState(null)
@@ -268,6 +273,8 @@ function App() {
   const [poDraftFieldErrors, setPoDraftFieldErrors] = useState({})
   const [poDraftBudgetCategoryId, setPoDraftBudgetCategoryId] = useState(null)
   const [poDraftBudgetSubcategoryId, setPoDraftBudgetSubcategoryId] = useState(null)
+  // The specific initiative under a sub-category such as Planned Initiatives (add_budget_initiatives.sql)
+  const [poDraftBudgetInitiativeId, setPoDraftBudgetInitiativeId] = useState(null)
   const [poDraftSubProjectId, setPoDraftSubProjectId] = useState(null)
   // null = one site; an array (ids) = the "Multiple sites" box is ticked (purchase_requests.multi_sites)
   const [poDraftMultiSiteIds, setPoDraftMultiSiteIds] = useState(null)
@@ -283,6 +290,11 @@ function App() {
   const [draftBudgetSubcategories, setDraftBudgetSubcategories] = useState([])
   const [savingBudgetCategories, setSavingBudgetCategories] = useState(false)
   const [savingBudgetSubcategories, setSavingBudgetSubcategories] = useState(false)
+  // Initiatives sit under a sub-category (Planned Initiatives). `initiativesReady` is false until add_budget_initiatives.sql is run.
+  const [budgetInitiatives, setBudgetInitiatives] = useState([])
+  const [draftBudgetInitiatives, setDraftBudgetInitiatives] = useState([])
+  const [savingBudgetInitiatives, setSavingBudgetInitiatives] = useState(false)
+  const [initiativesReady, setInitiativesReady] = useState(false)
 
   // Individual sites within an Entity (e.g. Firelight Solar LP's 58 rooftop
   // projects) — only used to pin down which site a Purchase Request is for.
@@ -815,6 +827,22 @@ function App() {
     setBudgetSubcategories(data ?? [])
   }
 
+  async function loadBudgetInitiatives() {
+    const { data, error } = await supabase.from('budget_initiatives').select('*').order('id', { ascending: true })
+    if (error) {
+      // add_budget_initiatives.sql hasn't been run: no initiative dropdown, nothing else changes.
+      setInitiativesReady(false)
+      setBudgetInitiatives([])
+      return
+    }
+    setInitiativesReady(true)
+    setBudgetInitiatives(data ?? [])
+  }
+
+  useEffect(() => {
+    setDraftBudgetInitiatives(budgetInitiatives.map((c) => ({ ...c, _existing: true })))
+  }, [budgetInitiatives])
+
   useEffect(() => {
     setDraftBudgetCategories(budgetCategories.map((c) => ({ ...c, _existing: true })))
   }, [budgetCategories])
@@ -830,12 +858,23 @@ function App() {
   const PURCHASE_REQUEST_SELECT =
     '*, purchase_request_lines(*, parts(*)), projects(*), sub_projects(*), vendors(*), budget_categories(*), budget_subcategories(*), invoices(*), receipts(*)'
 
+  // Also pulls in each PO's initiative. Before add_budget_initiatives.sql is run there is no such relationship and
+  // the request fails with PGRST200, so it falls back to the plain select (and stops trying until the page is reloaded).
+  const initiativeJoinWorks = useRef(true)
+  async function selectPurchaseRequests(build) {
+    if (initiativeJoinWorks.current) {
+      const result = await build(PURCHASE_REQUEST_SELECT + ', budget_initiatives(*)')
+      if (!result.error || !(result.error.code === 'PGRST200' || /relationship/i.test(result.error.message || ''))) return result
+      initiativeJoinWorks.current = false
+    }
+    return build(PURCHASE_REQUEST_SELECT)
+  }
+
   async function loadPurchaseRequests() {
     setPoLoading(true)
-    const { data, error } = await supabase
-      .from('purchase_requests')
-      .select(PURCHASE_REQUEST_SELECT)
-      .order('created_at', { ascending: false })
+    const { data, error } = await selectPurchaseRequests((cols) =>
+      supabase.from('purchase_requests').select(cols).order('created_at', { ascending: false })
+    )
 
     if (error) {
       console.error(error)
@@ -854,11 +893,9 @@ function App() {
   // is for (initial load only now). Upserts by id so it also works right
   // after inserting a brand-new draft, which isn't in state yet.
   async function refreshPurchaseRequest(requestId) {
-    const { data, error } = await supabase
-      .from('purchase_requests')
-      .select(PURCHASE_REQUEST_SELECT)
-      .eq('id', requestId)
-      .single()
+    const { data, error } = await selectPurchaseRequests((cols) =>
+      supabase.from('purchase_requests').select(cols).eq('id', requestId).single()
+    )
     if (error) {
       console.error(error)
       flashPoStatus('Saved, but could not refresh this request — check the console for details.', false)
@@ -925,6 +962,7 @@ function App() {
       loadPaymentBatches()
       loadBudgetCategories()
       loadBudgetSubcategories()
+      loadBudgetInitiatives()
       loadSubProjects()
       loadPrograms()
       loadPoLinks()
@@ -1140,8 +1178,10 @@ function App() {
   }, [programs, programSites])
   const siteInProgram = (programId, projectId) =>
     !programsReady || !programId || Boolean(programSiteIds.get(programId)?.has(projectId))
+  // Retired budget types (programs.active = false) stay for the POs already on them but are not offered on new ones.
+  const activePrograms = programs.filter((g) => g.active !== false)
   const defaultProgramFor = (projectId) =>
-    programs.find((g) => programSiteIds.get(g.id)?.has(projectId))?.id ?? programs[0]?.id ?? null
+    activePrograms.find((g) => programSiteIds.get(g.id)?.has(projectId))?.id ?? activePrograms[0]?.id ?? programs[0]?.id ?? null
   const inventoryProjects = useMemo(() => {
     if (!programs.some((g) => g.tracks_inventory)) return projects
     const ids = new Set()
@@ -1152,7 +1192,7 @@ function App() {
   }, [projects, programs, programSiteIds])
   // A site added in Admin starts in the first project unless another is ticked.
   useEffect(() => {
-    if (programs.length > 0 && newProjectPrograms.length === 0) setNewProjectPrograms([programs[0].id])
+    if (programs.length > 0 && newProjectPrograms.length === 0) setNewProjectPrograms([(programs.find((g) => g.active !== false) || programs[0]).id])
   }, [programs, newProjectPrograms])
   useEffect(() => {
     if (inventoryProjects.length > 0 && selectedProjectId !== null && !inventoryProjects.some((p) => p.id === selectedProjectId)) {
@@ -1381,12 +1421,12 @@ function App() {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(subProjectRows), 'Sites')
 
     // With projects set up, a category belongs to one, and the same name can be on several.
-    const categoryRows = budgetCategories.map((c) => ({ ...(programsReady ? { Project: programNameOf(c.program_id) } : {}), Name: c.name }))
+    const categoryRows = budgetCategories.map((c) => ({ ...(programsReady ? { 'Budget Type': programNameOf(c.program_id) } : {}), Name: c.name }))
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(categoryRows), 'Budget Categories')
 
     const subcategoryRows = budgetSubcategories.map((sc) => ({
       ...(programsReady
-        ? { Project: programNameOf(budgetCategories.find((c) => c.id === sc.category_id)?.program_id) }
+        ? { 'Budget Type': programNameOf(budgetCategories.find((c) => c.id === sc.category_id)?.program_id) }
         : {}),
       'Budget Category': budgetCategories.find((c) => c.id === sc.category_id)?.name || '',
       Name: sc.name,
@@ -1432,11 +1472,13 @@ function App() {
 
     const errors = []
     const rows = []
-    // A category is identified by its project and name (the same name can be on several projects). The Project
-    // column is optional: without one a category goes to the first project (Regular O&M).
+    // A category is identified by its budget type and name (the same name can be on several budget types). The
+    // Budget Type column (called Project in older files) is optional: without one a category goes to the first
+    // active budget type.
+    const programCellText = (row) => String(getCell(row, 'Budget Type') || getCell(row, 'Project') || '').trim()
     const programIdFromCell = (row) => {
-      const text = String(getCell(row, 'Project') || '').trim().toLowerCase()
-      if (!text) return programs[0]?.id ?? null
+      const text = programCellText(row).toLowerCase()
+      if (!text) return (programs.find((g) => g.active !== false) || programs[0])?.id ?? null
       return programs.find((g) => g.name.toLowerCase() === text)?.id ?? undefined
     }
     const categoryKey = (programId, name) => `${programId ?? ''}|${name.toLowerCase()}`
@@ -1628,7 +1670,7 @@ function App() {
       if (!name) return
       const programId = programsReady ? programIdFromCell(row) : null
       if (programId === undefined) {
-        errors.push(`Budget Categories row ${i + 2}: Project "${String(getCell(row, 'Project')).trim()}" not found for category "${name}".`)
+        errors.push(`Budget Categories row ${i + 2}: Budget Type "${programCellText(row)}" not found for category "${name}".`)
         return
       }
       const existing = budgetCategories.find((c) => categoryKey(c.program_id, c.name) === categoryKey(programId, name))
@@ -2210,11 +2252,13 @@ function App() {
       setPoDraftDescription(existing.description || '')
       setPoDraftBudgetCategoryId(existing.budget_category_id ?? null)
       setPoDraftBudgetSubcategoryId(existing.budget_subcategory_id ?? null)
+      setPoDraftBudgetInitiativeId(existing.budget_initiative_id ?? null)
       setPoDraftSubProjectId(existing.sub_project_id ?? null)
       setPoDraftMultiSiteIds(Array.isArray(existing.multi_sites) ? existing.multi_sites.map((s) => s.id) : null)
       setPoDraftTicketSystemTicketId(existing.ticket_system_ticket_id ?? null)
       setPoDraftTicketSystemTicketNumber(existing.ticket_system_ticket_number ?? null)
       setPoDraftChargeableExpense(Boolean(existing.chargeable_expense))
+      setPoDraftRebillProjectId(existing.rebill_project_id ?? null)
       setPoDraftInvoiceEmail(existing.invoice_email || PO_INVOICE_EMAIL)
       setPoDraftVendorQuoteNumber(existing.vendor_quote_number || '')
       setPoDraftQuoteFileUrl(existing.quote_file_url || null)
@@ -2278,11 +2322,13 @@ function App() {
       setPoDraftDescription(prefill?.description ?? '')
       setPoDraftBudgetCategoryId(null)
       setPoDraftBudgetSubcategoryId(null)
+      setPoDraftBudgetInitiativeId(null)
       setPoDraftSubProjectId(prefill?.subProjectId ?? null)
       setPoDraftMultiSiteIds(null)
       setPoDraftTicketSystemTicketId(prefill?.ticketSystemTicketId ?? null)
       setPoDraftTicketSystemTicketNumber(prefill?.ticketSystemTicketNumber ?? null)
       setPoDraftChargeableExpense(false)
+      setPoDraftRebillProjectId(null)
       setPoDraftInvoiceEmail(PO_INVOICE_EMAIL)
       setPoDraftVendorQuoteNumber(prefill?.vendorQuoteNumber ?? '')
       setPoDraftQuoteFileUrl(null)
@@ -2316,6 +2362,16 @@ function App() {
       setPoDraftBudgetCategoryId(null)
       setPoDraftBudgetSubcategoryId(null)
     }
+    // The sites on offer follow the budget type too (FLOPS: rooftop sites under Rooftop, ground-mount under Ground Mount).
+    if (poDraftProjectId && siteInProgram(programId, poDraftProjectId)) {
+      const allowed = new Set(entitySites(subProjects, poDraftProjectId, programSiteIds.get(programId) || null).map((sp) => sp.id))
+      if (poDraftSubProjectId && !allowed.has(poDraftSubProjectId)) setPoDraftSubProjectId(null)
+      if (Array.isArray(poDraftMultiSiteIds)) {
+        const kept = poDraftMultiSiteIds.filter((id) => allowed.has(id))
+        if (kept.length !== poDraftMultiSiteIds.length) setPoDraftMultiSiteIds(kept)
+      }
+    }
+    if (poDraftRebillProjectId && !siteInProgram(programId, poDraftRebillProjectId)) setPoDraftRebillProjectId(null)
   }
 
   function closePoDraftForm() {
@@ -2381,7 +2437,9 @@ function App() {
       : null
 
     // A location belongs to one site; if the link names both and they disagree, the location's site is the right one.
-    const matchedSite = matchedSubProject ? projects.find((p) => p.id === matchedSubProject.project_id) : null
+    // (unless the site is also available to the entity named, e.g. a rooftop on a Firelight Operations LP ticket.)
+    const siteAlsoForEntity = matchedEntity && matchedSubProject && entitySites(subProjects, matchedEntity.id).some((sp) => sp.id === matchedSubProject.id)
+    const matchedSite = matchedSubProject && !siteAlsoForEntity ? projects.find((p) => p.id === matchedSubProject.project_id) : null
     openPoDraftForm(null, {
       projectId: matchedSite?.id ?? matchedEntity?.id ?? null,
       subProjectId: matchedSubProject?.id ?? null,
@@ -2572,7 +2630,9 @@ function App() {
     )
     const hasPartLines = linesHaveParts(validLines)
     const hasServiceLines = linesHaveServices(validLines)
-    const entitySubProjects = subProjects.filter((sp) => sp.project_id === poDraftProjectId)
+    const draftTypeEntityIds = programsReady ? programSiteIds.get(poDraftProgramId) || null : null
+    const entitySubProjects = entitySites(subProjects, poDraftProjectId, draftTypeEntityIds)
+    const allowedSiteIds = new Set(entitySubProjects.map((sp) => sp.id))
     const errors = {}
     if (!poDraftProjectId) errors.project = true
     if (programsReady && !poDraftProgramId) errors.program = true
@@ -2582,10 +2642,56 @@ function App() {
     // A site with real locations (Firelight Solar's rooftops) has to say which; a site whose only location is itself
     // (ground-mount) uses that one without asking.
     const draftSite = projects.find((p) => p.id === poDraftProjectId)
-    const needsLocation = siteNeedsLocation(draftSite, subProjects)
+    const needsLocation = siteNeedsLocation(draftSite, subProjects, draftTypeEntityIds)
     // "Multiple sites": two or more of the entity's sites, saved as [{ id, name }] with sub_project_id left empty.
     const multiOn = needsLocation && Array.isArray(poDraftMultiSiteIds)
-    if (multiOn ? poDraftMultiSiteIds.length < 2 : needsLocation && !poDraftSubProjectId) errors.subProject = true
+    // The site(s) must be ones this entity offers under the chosen budget type.
+    if (
+      multiOn
+        ? poDraftMultiSiteIds.length < 2 || poDraftMultiSiteIds.some((id) => !allowedSiteIds.has(id))
+        : needsLocation && (!poDraftSubProjectId || !allowedSiteIds.has(poDraftSubProjectId))
+    ) {
+      errors.subProject = true
+    }
+    // Re-billing is automatic: an entity that can re-bill (FLOPS) under a category that re-bills (O&M Overage) says which
+    // other entity of the budget type it is re-billed to. A PO on a retired budget type keeps the chargeable
+    // expense it already had.
+    const draftProgramRetired = programs.find((g) => g.id === poDraftProgramId)?.active === false
+    const rebillCategoriesReady = categoryRebillReady(budgetCategories)
+    const rebillOn = poRebillRequired(projects, budgetCategories, poDraftProjectId, poDraftBudgetCategoryId)
+    const keepOldChargeable = !rebillOn && draftProgramRetired && poDraftChargeableExpense
+    const chargeableToSave = rebillCategoriesReady ? rebillOn || keepOldChargeable : poDraftChargeableExpense
+    const rebillToSave = chargeableToSave ? poDraftRebillProjectId : null
+    if (
+      rebillOn &&
+      !(poDraftRebillProjectId && poDraftRebillProjectId !== poDraftProjectId && siteInProgram(poDraftProgramId, poDraftRebillProjectId))
+    ) {
+      errors.rebill = true
+    }
+    // Budget lines are the sub-categories now: a category that has any has to be given one.
+    if (
+      poDraftBudgetCategoryId &&
+      !poDraftBudgetSubcategoryId &&
+      !draftProgramRetired &&
+      budgetSubcategories.some((sc) => sc.category_id === poDraftBudgetCategoryId && sc.active !== false)
+    ) {
+      errors.budgetSubcategory = true
+    }
+    // A sub-category that has initiatives (Planned Initiatives) needs one chosen. Only an initiative that belongs
+    // to the chosen sub-category counts, so a stale pick from another sub-category is dropped.
+    const initiativeToSave =
+      initiativesReady && budgetInitiatives.some((i) => i.id === poDraftBudgetInitiativeId && i.subcategory_id === poDraftBudgetSubcategoryId)
+        ? poDraftBudgetInitiativeId
+        : null
+    if (
+      initiativesReady &&
+      poDraftBudgetSubcategoryId &&
+      !initiativeToSave &&
+      !draftProgramRetired &&
+      budgetInitiatives.some((i) => i.subcategory_id === poDraftBudgetSubcategoryId && i.active !== false)
+    ) {
+      errors.budgetInitiative = true
+    }
     const multiSitesToSave = multiOn
       ? subProjects.filter((sp) => poDraftMultiSiteIds.includes(sp.id)).map((sp) => ({ id: sp.id, name: sp.name }))
       : null
@@ -2595,11 +2701,17 @@ function App() {
       setPoDraftFieldErrors(errors)
       flashPoStatus(
         errors.program
-          ? 'Choose the project this request is for.'
+          ? 'Choose the budget type this request is for.'
           : errors.subProject
           ? 'Select which site this request is for.'
           : errors.budgetCategory
           ? 'Choose a budget category before saving.'
+          : errors.budgetSubcategory
+          ? 'Choose a sub-category before saving.'
+          : errors.budgetInitiative
+          ? 'Choose the initiative before saving.'
+          : errors.rebill
+          ? 'Choose the entity this expense is re-billed to.'
           : 'Fill in the highlighted fields before saving.',
         false
       )
@@ -2698,7 +2810,10 @@ function App() {
             notes: poDraftNotes.trim() || null,
             budget_category_id: poDraftBudgetCategoryId,
             budget_subcategory_id: poDraftBudgetSubcategoryId,
-            chargeable_expense: poDraftChargeableExpense,
+            // only sent once add_budget_initiatives.sql has been run
+            ...(initiativesReady ? { budget_initiative_id: initiativeToSave } : {}),
+            chargeable_expense: chargeableToSave,
+            ...(rebillReady(projects) ? { rebill_project_id: rebillToSave } : {}),
             ...invoiceEmailFields,
             ...prepaidFields,
             quote_file_url: quoteFileUrl,
@@ -2728,7 +2843,7 @@ function App() {
           const changeLines = []
           if (programsReady && existing.program_id !== poDraftProgramId) {
             const programName = (id) => programs.find((g) => g.id === id)?.name || '—'
-            changeLines.push(`Project: ${programName(existing.program_id)} → ${programName(poDraftProgramId)}`)
+            changeLines.push(`Budget Type: ${programName(existing.program_id)} → ${programName(poDraftProgramId)}`)
           }
           if (existing.project_id !== newValues.project_id) {
             changeLines.push(`Entity: ${projectName(existing.project_id)} → ${projectName(newValues.project_id)}`)
@@ -2789,7 +2904,10 @@ function App() {
             description: poDraftDescription.trim() || null,
             budget_category_id: poDraftBudgetCategoryId,
             budget_subcategory_id: poDraftBudgetSubcategoryId,
-            chargeable_expense: poDraftChargeableExpense,
+            // only sent once add_budget_initiatives.sql has been run
+            ...(initiativesReady ? { budget_initiative_id: initiativeToSave } : {}),
+            chargeable_expense: chargeableToSave,
+            ...(rebillReady(projects) ? { rebill_project_id: rebillToSave } : {}),
             ...invoiceEmailFields,
             ...prepaidFields,
             vendor_quote_number: poDraftVendorQuoteNumber.trim() || null,
@@ -3965,7 +4083,7 @@ function App() {
       // 1. the copy, as a draft
       const copied = [
         'project_id', 'program_id', 'sub_project_id', 'multi_sites', 'vendor_id', 'notes', 'description', 'budget_category_id',
-        'budget_subcategory_id', 'chargeable_expense', 'invoice_email', 'vendor_quote_number', 'quote_file_url',
+        'budget_subcategory_id', 'budget_initiative_id', 'chargeable_expense', ...(rebillReady(projects) ? ['rebill_project_id'] : []), 'invoice_email', 'vendor_quote_number', 'quote_file_url',
         'quote_file_name', 'markup_rate', 'tax_rate', 'shipping_handling', 'credit', 'not_to_exceed', 'spending_cap',
         'currency', 'po_category', 'ticket_system_ticket_id', 'ticket_system_ticket_number', 'ticket_system_ticket_code',
         'requested_by',
@@ -4577,7 +4695,7 @@ function App() {
   function addDraftBudgetCategoryRow() {
     setDraftBudgetCategories((prev) => [
       ...prev,
-      { _existing: false, _tempId: crypto.randomUUID(), name: '', program_id: programs[0]?.id ?? null },
+      { _existing: false, _tempId: crypto.randomUUID(), name: '', program_id: (programs.find((g) => g.active !== false) || programs[0])?.id ?? null, active: true, rebills: false },
     ])
   }
 
@@ -4597,7 +4715,7 @@ function App() {
         return
       }
       if (programsReady && !row.program_id) {
-        flashUsersStatus('Every new budget category needs a project.', false)
+        flashUsersStatus('Every new budget category needs a budget type.', false)
         return
       }
     }
@@ -4607,11 +4725,12 @@ function App() {
       const existingRows = draftBudgetCategories.filter((c) => c._existing)
       for (const row of existingRows) {
         const orig = budgetCategories.find((c) => c.id === row.id)
-        if (orig && orig.name !== row.name) {
-          const { error } = await supabase
-            .from('budget_categories')
-            .update({ name: row.name.trim() })
-            .eq('id', row.id)
+        const patch = {}
+        if (orig && orig.name !== row.name) patch.name = row.name.trim()
+        if (orig && 'active' in orig && orig.active !== row.active) patch.active = Boolean(row.active)
+        if (orig && 'rebills' in orig && orig.rebills !== row.rebills) patch.rebills = Boolean(row.rebills)
+        if (orig && Object.keys(patch).length) {
+          const { error } = await supabase.from('budget_categories').update(patch).eq('id', row.id)
           if (error) throw error
         }
       }
@@ -4715,10 +4834,14 @@ function App() {
       const existingRows = draftBudgetSubcategories.filter((c) => c._existing)
       for (const row of existingRows) {
         const orig = budgetSubcategories.find((c) => c.id === row.id)
-        if (orig && (orig.name !== row.name || orig.category_id !== row.category_id)) {
+        if (orig && (orig.name !== row.name || orig.category_id !== row.category_id || ('active' in orig && orig.active !== row.active))) {
           const { error } = await supabase
             .from('budget_subcategories')
-            .update({ name: row.name.trim(), category_id: row.category_id })
+            .update({
+              name: row.name.trim(),
+              category_id: row.category_id,
+              ...('active' in orig ? { active: Boolean(row.active) } : {}),
+            })
             .eq('id', row.id)
           if (error) throw error
         }
@@ -4741,6 +4864,106 @@ function App() {
     }
   }
 
+  function addDraftBudgetInitiativeRow() {
+    setDraftBudgetInitiatives((prev) => [
+      ...prev,
+      {
+        _existing: false,
+        _tempId: crypto.randomUUID(),
+        subcategory_id: budgetSubcategories[0]?.id ?? null,
+        name: '',
+        active: true,
+      },
+    ])
+  }
+
+  function removeDraftBudgetInitiativeRow(index) {
+    setDraftBudgetInitiatives((prev) => prev.filter((_, i) => i !== index))
+  }
+
+  function updateDraftBudgetInitiativeField(index, field, value) {
+    setDraftBudgetInitiatives((prev) => prev.map((c, i) => (i === index ? { ...c, [field]: value } : c)))
+  }
+
+  async function handleSaveBudgetInitiatives() {
+    if (!isAdmin(loggedInUser)) {
+      flashUsersStatus('Only an admin can change initiatives.', false)
+      return
+    }
+    const newRows = draftBudgetInitiatives.filter((c) => !c._existing)
+    for (const row of draftBudgetInitiatives) {
+      if (!(row.name || '').trim()) {
+        flashUsersStatus('Every initiative needs a name.', false)
+        return
+      }
+      if (!row.subcategory_id) {
+        flashUsersStatus('Every initiative needs a sub-category.', false)
+        return
+      }
+    }
+    setSavingBudgetInitiatives(true)
+    try {
+      for (const row of draftBudgetInitiatives.filter((c) => c._existing)) {
+        const orig = budgetInitiatives.find((c) => c.id === row.id)
+        if (orig && (orig.name !== row.name || orig.subcategory_id !== row.subcategory_id || orig.active !== row.active)) {
+          const { error } = await supabase
+            .from('budget_initiatives')
+            .update({ name: row.name.trim(), subcategory_id: row.subcategory_id, active: Boolean(row.active) })
+            .eq('id', row.id)
+          if (error) throw error
+        }
+      }
+      if (newRows.length) {
+        const { error } = await supabase
+          .from('budget_initiatives')
+          .insert(newRows.map((r) => ({ name: r.name.trim(), subcategory_id: r.subcategory_id, active: r.active !== false })))
+        if (error) throw error
+      }
+      flashUsersStatus('Changes saved.', true)
+      await loadBudgetInitiatives()
+    } catch (error) {
+      console.error(error)
+      flashUsersStatus(
+        /duplicate key/i.test(error?.message || '')
+          ? 'Two initiatives under the same sub-category have the same name.'
+          : 'Could not save — check the console for details.',
+        false
+      )
+    } finally {
+      setSavingBudgetInitiatives(false)
+    }
+  }
+
+  // An initiative that a PO uses can't be deleted (retire it instead: untick Active).
+  async function handleDeleteBudgetInitiative(row) {
+    if (!isAdmin(loggedInUser)) {
+      flashUsersStatus('Only an admin can delete initiatives.', false)
+      return
+    }
+    try {
+      const { count, error: countError } = await supabase
+        .from('purchase_requests')
+        .select('id', { count: 'exact', head: true })
+        .eq('budget_initiative_id', row.id)
+      if (countError) throw countError
+      if (count > 0) {
+        flashUsersStatus(
+          `Can't delete "${row.name}" — ${count} purchase order${count === 1 ? ' uses' : 's use'} it. Untick Active to stop offering it instead.`,
+          false
+        )
+        return
+      }
+      if (!window.confirm(`Delete the initiative "${row.name}"? This cannot be undone.`)) return
+      const { error } = await supabase.from('budget_initiatives').delete().eq('id', row.id)
+      if (error) throw error
+      flashUsersStatus(`Deleted ${row.name}.`, true)
+      await loadBudgetInitiatives()
+    } catch (error) {
+      console.error(error)
+      flashUsersStatus('Could not delete — check the console for details.', false)
+    }
+  }
+
   function addDraftSubProjectRow() {
     setDraftSubProjects((prev) => [
       ...prev,
@@ -4749,8 +4972,31 @@ function App() {
         _tempId: crypto.randomUUID(),
         project_id: projects[0]?.id ?? null,
         name: '',
+        also_project_ids: [],
       },
     ])
+  }
+
+  // Sites can be made available to other entities (Admin > Sites, sub_projects.also_project_ids) once
+  // add_site_extra_entities.sql has been run; until then the column isn't on the rows and the controls are hidden.
+  const siteExtraEntitiesReady = subProjects.length === 0 || 'also_project_ids' in subProjects[0]
+
+  // "Make every site available to <entity>": ticks that entity on every site row below (not on its own sites).
+  // Only changes the drafts; Save writes them.
+  function makeAllSitesAvailableTo(entityId) {
+    if (!entityId) return
+    setDraftSubProjects((prev) =>
+      prev.map((sp) =>
+        sp.project_id === entityId || (sp.also_project_ids || []).includes(entityId)
+          ? sp
+          : { ...sp, also_project_ids: [...(sp.also_project_ids || []), entityId] }
+      )
+    )
+  }
+
+  // The entities a site is also available to, sorted, without its own entity.
+  function cleanAlsoIds(row) {
+    return [...new Set(row.also_project_ids || [])].filter((id) => id !== row.project_id).sort((a, b) => a - b)
   }
 
   function removeDraftSubProjectRow(index) {
@@ -4779,10 +5025,13 @@ function App() {
       const existingRows = draftSubProjects.filter((sp) => sp._existing)
       for (const row of existingRows) {
         const orig = subProjects.find((sp) => sp.id === row.id)
-        if (orig && (orig.name !== row.name || orig.project_id !== row.project_id)) {
+        const alsoNow = cleanAlsoIds(row)
+        const alsoWas = [...(orig?.also_project_ids || [])].sort((a, b) => a - b)
+        const alsoChanged = siteExtraEntitiesReady && alsoNow.join(',') !== alsoWas.join(',')
+        if (orig && (orig.name !== row.name || orig.project_id !== row.project_id || alsoChanged)) {
           const { error } = await supabase
             .from('sub_projects')
-            .update({ name: row.name.trim(), project_id: row.project_id })
+            .update({ name: row.name.trim(), project_id: row.project_id, ...(siteExtraEntitiesReady ? { also_project_ids: alsoNow } : {}) })
             .eq('id', row.id)
           if (error) throw error
         }
@@ -4790,7 +5039,7 @@ function App() {
 
       if (newRows.length) {
         const { error } = await supabase.from('sub_projects').insert(
-          newRows.map((r) => ({ name: r.name.trim(), project_id: r.project_id }))
+          newRows.map((r) => ({ name: r.name.trim(), project_id: r.project_id, ...(siteExtraEntitiesReady ? { also_project_ids: cleanAlsoIds(r) } : {}) }))
         )
         if (error) throw error
       }
@@ -5138,7 +5387,7 @@ function App() {
     setAddingProject(true)
     try {
       if (programsReady && newProjectPrograms.length === 0) {
-        flashUsersStatus('Choose at least one project for the new entity.', false)
+        flashUsersStatus('Choose at least one budget type for the new entity.', false)
         setAddingProject(false)
         return
       }
@@ -5168,7 +5417,7 @@ function App() {
     if (error) {
       console.error(error)
       flashUsersStatus(
-        /duplicate|unique/i.test(error.message || '') ? 'There is already a project with that name.' : 'Could not save the project — check the console for details.',
+        /duplicate|unique/i.test(error.message || '') ? 'There is already a budget type with that name.' : 'Could not save the budget type — check the console for details.',
         false
       )
       await loadPrograms()
@@ -5250,6 +5499,18 @@ function App() {
     if (error) {
       console.error(error)
       flashUsersStatus('Could not save that. Run supabase/add_entity_no_site_question.sql in the Supabase SQL editor first.', false)
+      await loadProjects()
+    }
+  }
+
+  // The "Can re-bill expenses" tick box on an entity (add_po_rebill_entity.sql): only these entities' POs can be
+  // marked Chargeable Expense and re-billed to another entity.
+  async function handleUpdateProjectCanRebill(projectId, canRebill) {
+    setProjects((prev) => prev.map((p) => (p.id === projectId ? { ...p, can_rebill: canRebill } : p)))
+    const { error } = await supabase.from('projects').update({ can_rebill: canRebill }).eq('id', projectId)
+    if (error) {
+      console.error(error)
+      flashUsersStatus('Could not save that. Run supabase/add_po_rebill_entity.sql in the Supabase SQL editor first.', false)
       await loadProjects()
     }
   }
@@ -5832,12 +6093,17 @@ function App() {
           setPoDraftBudgetCategoryId={setPoDraftBudgetCategoryId}
           poDraftBudgetSubcategoryId={poDraftBudgetSubcategoryId}
           setPoDraftBudgetSubcategoryId={setPoDraftBudgetSubcategoryId}
+          poDraftBudgetInitiativeId={poDraftBudgetInitiativeId}
+          setPoDraftBudgetInitiativeId={setPoDraftBudgetInitiativeId}
+          budgetInitiatives={budgetInitiatives}
+          initiativesReady={initiativesReady}
           budgetCategories={budgetCategories}
           budgetSubcategories={budgetSubcategories}
           poDraftChargeableExpense={poDraftChargeableExpense}
           poDraftInvoiceEmail={poDraftInvoiceEmail}
           setPoDraftInvoiceEmail={setPoDraftInvoiceEmail}
-          setPoDraftChargeableExpense={setPoDraftChargeableExpense}
+          poDraftRebillProjectId={poDraftRebillProjectId}
+          setPoDraftRebillProjectId={setPoDraftRebillProjectId}
           poDraftVendorQuoteNumber={poDraftVendorQuoteNumber}
           setPoDraftVendorQuoteNumber={setPoDraftVendorQuoteNumber}
           poDraftQuoteFileUrl={poDraftQuoteFileUrl}
@@ -6012,6 +6278,14 @@ function App() {
           updateDraftBudgetSubcategoryField={updateDraftBudgetSubcategoryField}
           savingBudgetSubcategories={savingBudgetSubcategories}
           handleSaveBudgetSubcategories={handleSaveBudgetSubcategories}
+          initiativesReady={initiativesReady}
+          draftBudgetInitiatives={draftBudgetInitiatives}
+          addDraftBudgetInitiativeRow={addDraftBudgetInitiativeRow}
+          removeDraftBudgetInitiativeRow={removeDraftBudgetInitiativeRow}
+          updateDraftBudgetInitiativeField={updateDraftBudgetInitiativeField}
+          savingBudgetInitiatives={savingBudgetInitiatives}
+          handleSaveBudgetInitiatives={handleSaveBudgetInitiatives}
+          handleDeleteBudgetInitiative={handleDeleteBudgetInitiative}
           handleExportAdminData={handleExportAdminData}
           adminImportPanelOpen={adminImportPanelOpen}
           setAdminImportPanelOpen={setAdminImportPanelOpen}
@@ -6052,10 +6326,13 @@ function App() {
           handleAddProject={handleAddProject}
           handleUpdateProjectCode={handleUpdateProjectCode}
           handleUpdateProjectNoSite={handleUpdateProjectNoSite}
+          handleUpdateProjectCanRebill={handleUpdateProjectCanRebill}
           draftSubProjects={draftSubProjects}
           addDraftSubProjectRow={addDraftSubProjectRow}
           removeDraftSubProjectRow={removeDraftSubProjectRow}
           updateDraftSubProjectField={updateDraftSubProjectField}
+          siteExtraEntitiesReady={siteExtraEntitiesReady}
+          makeAllSitesAvailableTo={makeAllSitesAvailableTo}
           savingSubProjects={savingSubProjects}
           handleSaveSubProjects={handleSaveSubProjects}
           consumableCap={consumableCap}

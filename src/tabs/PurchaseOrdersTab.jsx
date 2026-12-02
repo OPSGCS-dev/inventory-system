@@ -44,6 +44,11 @@ import {
   locationVisible,
   canLinkPos,
   siteNeedsLocation,
+  entitySites,
+  poRebillRequired,
+  rebillEntityId,
+  programLabel,
+  chargeableText,
   poSiteName,
   requisitionerName,
   lineTotal,
@@ -416,10 +421,15 @@ function PurchaseOrdersTab({
   setPoDraftBudgetCategoryId,
   poDraftBudgetSubcategoryId,
   setPoDraftBudgetSubcategoryId,
+  poDraftBudgetInitiativeId,
+  setPoDraftBudgetInitiativeId,
+  budgetInitiatives,
+  initiativesReady,
   budgetCategories,
   budgetSubcategories,
   poDraftChargeableExpense,
-  setPoDraftChargeableExpense,
+  poDraftRebillProjectId,
+  setPoDraftRebillProjectId,
   poDraftInvoiceEmail,
   setPoDraftInvoiceEmail,
   poDraftVendorQuoteNumber,
@@ -516,16 +526,32 @@ function PurchaseOrdersTab({
   // Whoever raises POs reviews their invoices; the tab also shows for anyone with one waiting.
   const canSeeReviewView =
     userHasRole(loggedInUser, 'purchase_req') || userHasRole(loggedInUser, 'admin') || poAttentionCounts.invoicesToReview > 0
+  // Retired sub-categories / categories / budget types are hidden on the form (add_budget_types.sql), unless the PO
+  // already has one.
   const availableSubcategories = budgetSubcategories.filter(
-    (sc) => sc.category_id === poDraftBudgetCategoryId
+    (sc) => sc.category_id === poDraftBudgetCategoryId && (sc.active !== false || sc.id === poDraftBudgetSubcategoryId)
   )
-  const availableSubProjects = subProjects.filter((sp) => sp.project_id === poDraftProjectId)
+  // A sub-category with initiatives (Planned Initiatives) asks which one; retired ones stay only on a PO that has them.
+  const availableInitiatives = initiativesReady
+    ? budgetInitiatives.filter(
+        (i) => i.subcategory_id === poDraftBudgetSubcategoryId && (i.active !== false || i.id === poDraftBudgetInitiativeId)
+      )
+    : []
+  // The entities of the chosen budget type: the sites on offer are only those whose own entity is in it.
+  const draftTypeEntityIds = programsReady ? programSiteIds?.get(poDraftProgramId) || null : null
+  const availableSubProjects = entitySites(subProjects, poDraftProjectId, draftTypeEntityIds)
   // Projects (the top layer): the sites and budget categories offered follow the project chosen. Without
   // projects set up (add_projects_layer.sql not run) nothing is filtered.
   const programName = (id) => (programs || []).find((g) => g.id === id)?.name || ''
   const draftProgram = (programs || []).find((g) => g.id === poDraftProgramId) || null
   const siteChoices = (list) => (programsReady ? list.filter((p) => programSiteIds?.get(poDraftProgramId)?.has(p.id)) : list)
-  const categoryChoices = programsReady ? budgetCategories.filter((c) => c.program_id === poDraftProgramId) : budgetCategories
+  const categoryChoices = (programsReady ? budgetCategories.filter((c) => c.program_id === poDraftProgramId) : budgetCategories).filter(
+    (c) => c.active !== false || c.id === poDraftBudgetCategoryId
+  )
+  const programChoices = (programs || []).filter((g) => g.active !== false || g.id === poDraftProgramId)
+  // Re-billing is automatic: an entity that can re-bill (FLOPS) under a category that re-bills (O&M Overage) says which
+  // other entity of the budget type it is re-billed to.
+  const draftRebills = poRebillRequired(projects, budgetCategories, poDraftProjectId, poDraftBudgetCategoryId)
   const viewingRequest = expandedPoId ? visiblePurchaseRequests.find((r) => r.id === expandedPoId) : null
 
   // Date column: filter by a range of dates (both ends inclusive; the same day in both boxes
@@ -551,6 +577,7 @@ function PurchaseOrdersTab({
       poSiteName(r, true),
       r.budget_categories?.name,
       r.budget_subcategories?.name,
+      r.budget_initiatives?.name,
       findUserName(users, r.requested_by),
       poStatusText(r),
       r.status,
@@ -591,7 +618,7 @@ function PurchaseOrdersTab({
         sort: (a, b) => (Date.parse(b) || 0) - (Date.parse(a) || 0),
       },
       { key: 'description', label: 'Description', values: (r) => r.description },
-      ...(programsReady ? [{ key: 'program', label: 'Project', values: (r) => programName(r.program_id) }] : []),
+      ...(programsReady ? [{ key: 'program', label: 'Budget Type', values: (r) => programName(r.program_id) }] : []),
       { key: 'entity', label: 'Entity', values: (r) => r.projects?.name },
       { key: 'vendor', label: 'Vendor', values: (r) => r.vendors?.name },
       {
@@ -653,6 +680,7 @@ function PurchaseOrdersTab({
     ...(shownPoNumber(r) && !r.po_number ? { ...r, po_number: shownPoNumber(r) } : r),
     requisitioner_name: requisitionerName(users, r),
     program_name: programName(r.program_id),
+    rebill_name: rebillEntityId(r) ? projects.find((p) => p.id === r.rebill_project_id)?.name || '' : '',
   })
 
   // Collapsed by default -- the activity log is a secondary, rarely-needed
@@ -788,7 +816,7 @@ function PurchaseOrdersTab({
       add('entity', 'Entity', entity.name, nameOf(cur.projects, cur.poDraftProjectId))
     }
     const entityId = entity ? entity.id : cur.poDraftProjectId
-    const site = matchers.matchSubProject(pages, cur.subProjects.filter((sp) => sp.project_id === entityId))
+    const site = matchers.matchSubProject(pages, entitySites(cur.subProjects, entityId, draftTypeEntityIds))
     // Switching entity clears the site, so a site is offered whenever it differs
     // from what the form will hold after the entity is applied.
     if (site && (entity ? true : site.id !== cur.poDraftSubProjectId)) {
@@ -1093,7 +1121,7 @@ function PurchaseOrdersTab({
             })()}
             {programsReady && programName(r.program_id) && (
               <div className="po-detail-meta-item">
-                <span className="po-detail-label">Project</span>
+                <span className="po-detail-label">Budget Type</span>
                 <span className="po-detail-value">{programName(r.program_id)}</span>
               </div>
             )}
@@ -1174,6 +1202,7 @@ function PurchaseOrdersTab({
                 <span className="po-detail-value">
                   {r.budget_categories.name}
                   {r.budget_subcategories?.name ? ` — ${r.budget_subcategories.name}` : ''}
+                  {r.budget_initiatives?.name ? ` — ${r.budget_initiatives.name}` : ''}
                 </span>
               </div>
             )}
@@ -1427,7 +1456,7 @@ function PurchaseOrdersTab({
                       </tr>
                       <tr>
                         <th>Chargeable Expense</th>
-                        <td>{r.chargeable_expense ? 'Yes' : 'No'}</td>
+                        <td>{chargeableText(r, projects)}</td>
                       </tr>
                     </tbody>
                   </table>
@@ -2002,17 +2031,17 @@ function PurchaseOrdersTab({
           <div className="field-row">
             {programsReady && (
               <div>
-                <label htmlFor="po_draft_program">Project *</label>
+                <label htmlFor="po_draft_program">Budget Type *</label>
                 <select
                   id="po_draft_program"
                   className={poDraftFieldErrors?.program ? 'field-invalid' : ''}
                   value={poDraftProgramId ?? ''}
                   onChange={(e) => changePoDraftProgram(e.target.value ? Number(e.target.value) : null)}
                 >
-                  <option value="">Select a project…</option>
-                  {programs.map((g) => (
+                  <option value="">Select a budget type…</option>
+                  {programChoices.map((g) => (
                     <option value={g.id} key={g.id}>
-                      {g.name}
+                      {programLabel(g)}
                     </option>
                   ))}
                 </select>
@@ -2028,6 +2057,8 @@ function PurchaseOrdersTab({
                   setPoDraftProjectId(e.target.value ? Number(e.target.value) : null)
                   setPoDraftSubProjectId(null)
                   setPoDraftMultiSiteIds(null)
+                  // A re-bill target can't be the entity itself.
+                  if (Number(e.target.value) === poDraftRebillProjectId) setPoDraftRebillProjectId(null)
                 }}
               >
                 <option value="">Select an entity…</option>
@@ -2074,26 +2105,7 @@ function PurchaseOrdersTab({
                 </button>
               )}
             </div>
-          </div>
-
-          {vendorPanel === 'form' && (
-            <VendorRequestPanel
-              vendors={vendors}
-              onSubmit={handleRequestVendor}
-              onUseExisting={(v) => {
-                setPoDraftVendorId(v.id)
-                setVendorPanel(null)
-              }}
-              onClose={(vendor) => {
-                // A vendor just requested is picked on this request straight away.
-                if (vendor) setPoDraftVendorId(vendor.id)
-                setVendorPanel(null)
-              }}
-            />
-          )}
-
-          {siteNeedsLocation(projects.find((p) => p.id === poDraftProjectId), subProjects) && (
-            <div className="field-row" style={{ marginTop: 12 }}>
+            {siteNeedsLocation(projects.find((p) => p.id === poDraftProjectId), subProjects, draftTypeEntityIds) && (
               <div>
                 <label htmlFor="po_draft_sub_project">Site</label>
                 {poDraftMultiSiteIds ? (
@@ -2101,7 +2113,8 @@ function PurchaseOrdersTab({
                   <div
                     id="po_draft_sub_project"
                     className={poDraftFieldErrors?.subProject ? 'field-invalid' : ''}
-                    style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--card)' }}
+                    // A long list (Firelight Operations LP offers every site) scrolls inside a short box.
+                    style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--card)', maxHeight: 180, overflowY: 'auto' }}
                   >
                     {availableSubProjects.map((sp) => (
                       <label key={sp.id} style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0, fontWeight: 'normal' }}>
@@ -2152,11 +2165,27 @@ function PurchaseOrdersTab({
                 )}
                 {poDraftMultiSiteIds && (
                   <p className="sub" style={{ margin: '4px 0 0' }}>
-                    Tick two or more. The PO shows "Multiple sites" (the page lists which).
+                    Tick two or more ({poDraftMultiSiteIds.length} selected). The PO shows "Multiple sites" (the page lists which).
                   </p>
                 )}
               </div>
-            </div>
+            )}
+          </div>
+
+          {vendorPanel === 'form' && (
+            <VendorRequestPanel
+              vendors={vendors}
+              onSubmit={handleRequestVendor}
+              onUseExisting={(v) => {
+                setPoDraftVendorId(v.id)
+                setVendorPanel(null)
+              }}
+              onClose={(vendor) => {
+                // A vendor just requested is picked on this request straight away.
+                if (vendor) setPoDraftVendorId(vendor.id)
+                setVendorPanel(null)
+              }}
+            />
           )}
 
           <label htmlFor="po_draft_description" style={{ marginTop: 12 }}>
@@ -2202,9 +2231,10 @@ function PurchaseOrdersTab({
             </div>
             {availableSubcategories.length > 0 && (
               <div>
-                <label htmlFor="po_draft_budget_subcategory">Sub-Category</label>
+                <label htmlFor="po_draft_budget_subcategory">Sub-Category{draftProgram?.active === false ? '' : ' *'}</label>
                 <select
                   id="po_draft_budget_subcategory"
+                  className={poDraftFieldErrors?.budgetSubcategory ? 'field-invalid' : ''}
                   value={poDraftBudgetSubcategoryId ?? ''}
                   onChange={(e) =>
                     setPoDraftBudgetSubcategoryId(e.target.value ? Number(e.target.value) : null)
@@ -2221,6 +2251,27 @@ function PurchaseOrdersTab({
             )}
           </div>
 
+          {availableInitiatives.length > 0 && (
+            <div className="field-row" style={{ marginTop: 12 }}>
+              <div>
+                <label htmlFor="po_draft_budget_initiative">Initiative{draftProgram?.active === false ? '' : ' *'}</label>
+                <select
+                  id="po_draft_budget_initiative"
+                  className={poDraftFieldErrors?.budgetInitiative ? 'field-invalid' : ''}
+                  value={availableInitiatives.some((i) => i.id === poDraftBudgetInitiativeId) ? poDraftBudgetInitiativeId : ''}
+                  onChange={(e) => setPoDraftBudgetInitiativeId(e.target.value ? Number(e.target.value) : null)}
+                >
+                  <option value="">Select an initiative…</option>
+                  {availableInitiatives.map((i) => (
+                    <option value={i.id} key={i.id}>
+                      {i.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+
           <div className="field-row" style={{ marginTop: 12 }}>
             <div>
               <label htmlFor="po_draft_vendor_quote">Vendor Quote #</label>
@@ -2231,18 +2282,30 @@ function PurchaseOrdersTab({
                 onChange={(e) => setPoDraftVendorQuoteNumber(e.target.value)}
               />
             </div>
-            <div>
-              <label htmlFor="po_draft_chargeable">Chargeable Expense</label>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 42 }}>
-                <input
-                  id="po_draft_chargeable"
-                  type="checkbox"
-                  checked={poDraftChargeableExpense}
-                  onChange={(e) => setPoDraftChargeableExpense(e.target.checked)}
-                />
-                <span>{poDraftChargeableExpense ? 'Yes' : 'No'}</span>
+            {(draftRebills || (poDraftChargeableExpense && draftProgram?.active === false)) && (
+              // Automatic: this entity re-bills its expenses under this category (no tick box); say who it goes to.
+              <div>
+                <label htmlFor="po_draft_rebill">Re-billed to *</label>
+                <select
+                  id="po_draft_rebill"
+                  className={poDraftFieldErrors?.rebill ? 'field-invalid' : ''}
+                  value={poDraftRebillProjectId ?? ''}
+                  onChange={(e) => setPoDraftRebillProjectId(e.target.value ? Number(e.target.value) : null)}
+                >
+                  <option value="">Select an entity…</option>
+                  {siteChoices(projects)
+                    .filter((p) => p.id !== poDraftProjectId)
+                    .map((p) => (
+                      <option value={p.id} key={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                </select>
+                <p className="sub" style={{ margin: '4px 0 0' }}>
+                  A chargeable expense: this PO counts against that entity's budget, not this one's.
+                </p>
               </div>
-            </div>
+            )}
             <div>
               <label htmlFor="po_draft_invoice_email">Send Invoices To</label>
               {programsReady && draftProgram?.invoice_email ? (
@@ -2956,7 +3019,7 @@ function PurchaseOrdersTab({
                   </FilterTh>
                   {programsReady && (
                     <FilterTh filters={poFilters} col="program">
-                      Project
+                      Budget Type
                     </FilterTh>
                   )}
                   <FilterTh filters={poFilters} col="entity">

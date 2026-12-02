@@ -1153,7 +1153,8 @@ export function budgetCategoryLabel(request) {
   const category = request?.budget_categories?.name
   if (!category) return '-'
   const sub = request?.budget_subcategories?.name
-  return sub ? category + ' / ' + sub : category
+  const initiative = request?.budget_initiatives?.name
+  return [category, sub, initiative].filter(Boolean).join(' / ')
 }
 
 // --- Ticket links -------------------------------------------------------------------
@@ -1278,8 +1279,69 @@ export function locationIsSiteItself(location, site) {
 // Does an entity ask which site a PO is for? Only when it has one that isn't the entity itself (Firelight Solar's
 // rooftops do; a ground-mount entity doesn't). An entity with projects.po_no_site ticked (Admin > Entities) never asks,
 // whatever its site rows are called.
-export function siteNeedsLocation(site, subProjects) {
-  return !site?.po_no_site && (subProjects || []).some((sp) => sp.project_id === site?.id && !locationIsSiteItself(sp, site))
+export function siteNeedsLocation(site, subProjects, typeEntityIds = null) {
+  return !site?.po_no_site && entitySites(subProjects, site?.id, typeEntityIds).some((sp) => !locationIsSiteItself(sp, site))
+}
+
+// The sites (sub_projects rows) a PO for this entity can pick: the ones that belong to it plus any other entity's
+// site that Admin > Sites has made "also available" to it (sub_projects.also_project_ids, add_site_extra_entities.sql;
+// this is how Firelight Operations LP offers every rooftop and ground-mount site). Before that SQL is run the column
+// is missing and only an entity's own sites come back. Sorted by name so a long list is easy to scan.
+// `typeEntityIds` (the entities of the PO's budget type, a Set) narrows the sites borrowed from other entities: a site is
+// offered under a budget type only if its own (home) entity is in that type, so Firelight Operations LP, which is in both
+// Regular Operations types, gets the rooftop sites under Rooftop and the ground-mount sites under Ground Mount.
+export function entitySites(subProjects, entityId, typeEntityIds = null) {
+  if (!entityId) return []
+  return (subProjects || [])
+    .filter(
+      (sp) =>
+        sp.project_id === entityId ||
+        (Array.isArray(sp.also_project_ids) &&
+          sp.also_project_ids.includes(entityId) &&
+          (!typeEntityIds || typeEntityIds.has(sp.project_id)))
+    )
+    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' }))
+}
+
+// Re-billing ("Chargeable Expense"): a PO from an entity that can re-bill (projects.can_rebill: Firelight Operations LP,
+// maybe Firelight Solar LP; Admin > Entities) can be marked chargeable and say which entity it is re-billed to
+// (purchase_requests.rebill_project_id, add_po_rebill_entity.sql). Such a PO counts against the budget of the entity it
+// is re-billed to, not the one that issued it (budgetEntityId, used by the Budget tab). Before the SQL is run no entity
+// has a can_rebill field, the Chargeable box shows for every entity as it always did, and nothing is re-billed.
+export function rebillReady(projects) {
+  return (projects || []).some((p) => 'can_rebill' in p)
+}
+export function rebillEntityId(request) {
+  return request?.chargeable_expense && request?.rebill_project_id ? request.rebill_project_id : null
+}
+// The entity whose budget a PO is spent against.
+export function budgetEntityId(request) {
+  return rebillEntityId(request) ?? request?.project_id
+}
+// "No", "Yes", or "Yes - re-billed to <entity>" for the PO page and ledger.
+export function chargeableText(request, projects) {
+  if (!request?.chargeable_expense) return 'No'
+  const to = rebillEntityId(request) ? (projects || []).find((p) => p.id === request.rebill_project_id)?.name : ''
+  return to ? `Yes - re-billed to ${to}` : 'Yes'
+}
+
+// Re-billing is automatic now (add_budget_types.sql): a PO from an entity that can re-bill (Admin > Entities > Can re-bill
+// expenses: FLOPS) under a budget category that re-bills (budget_categories.rebills: the O&M Overage categories) is a
+// chargeable expense, and has to say which other entity it is re-billed to. There is no tick box any more.
+// Before the SQL is run no category has the field and nothing is decided automatically.
+export function categoryRebillReady(categories) {
+  return (categories || []).some((c) => 'rebills' in c)
+}
+export function poRebillRequired(projects, categories, projectId, categoryId) {
+  if (!rebillReady(projects) || !categoryRebillReady(categories)) return false
+  const entity = (projects || []).find((p) => p.id === projectId)
+  const category = (categories || []).find((c) => c.id === categoryId)
+  return Boolean(entity?.can_rebill && category?.rebills)
+}
+// A budget type's name, with "(retired)" after one that is no longer offered on new POs.
+export function programLabel(program) {
+  if (!program) return ''
+  return program.active === false ? `${program.name} (retired)` : program.name
 }
 
 // A yyyy-mm-dd date column for display.

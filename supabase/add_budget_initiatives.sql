@@ -74,7 +74,7 @@ begin
   from public.budget_subcategories s
   join public.budget_categories c on c.id = s.category_id
   join public.programs g on g.id = c.program_id
-  where c.name = 'Planned Initiatives' and g.name = 'Regular O&M';
+  where lower(trim(c.name)) = 'planned initiatives';
 
   if coalesce(array_length(names, 1), 0) = 0 then
     names := array[
@@ -90,15 +90,16 @@ begin
     ];
   end if;
 
-  -- The two "planned" sub-categories of O&M Overage (Ground Mount: Planned O&M Initiatives; Rooftop: Planned Initiatives).
+  -- The "planned" sub-categories of the O&M Overage categories (Ground Mount: Planned O&M Initiatives; Rooftop: Planned
+  -- Initiatives). Matched loosely on purpose (any budget type, any "O&M Overage..." category, any sub-category with
+  -- "planned ... initiative" in its name, but not "Unplanned"), so a rename in Admin doesn't make the seed miss them.
   for planned in
     select s.id
     from public.budget_subcategories s
     join public.budget_categories c on c.id = s.category_id
-    join public.programs g on g.id = c.program_id
-    where c.name = 'O&M Overage'
-      and ((g.name = 'Regular Operations – Ground Mount' and s.name = 'Planned O&M Initiatives')
-        or (g.name = 'Regular Operations – Rooftop' and s.name = 'Planned Initiatives'))
+    where c.name ilike 'O&M Overage%'
+      and s.name ilike '%planned%initiative%'
+      and s.name not ilike '%unplanned%'
   loop
     insert into public.budget_initiatives (subcategory_id, name)
     select planned.id, n from unnest(names) as n
@@ -112,3 +113,15 @@ begin
     join public.budget_categories c on c.id = s.category_id
     join public.programs g on g.id = c.program_id);
 end $$;
+
+-- What this found: every sub-category of an "O&M Overage" category with how many initiatives it now has. The two
+-- "planned" ones should show a count (27 or so). If one shows 0, tell the developer its exact name; in the meantime the
+-- initiatives can be added by hand in Admin > Budget Initiatives.
+select g.name as budget_type, c.name as category, s.name as sub_category, count(i.id) as initiatives
+from public.budget_subcategories s
+join public.budget_categories c on c.id = s.category_id
+join public.programs g on g.id = c.program_id
+left join public.budget_initiatives i on i.subcategory_id = s.id
+where c.name ilike '%overage%'
+group by g.name, c.name, s.name, g.sort_order, c.id, s.id
+order by g.sort_order, c.id, s.id;

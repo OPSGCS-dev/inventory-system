@@ -133,6 +133,14 @@ function UsersTab({
   updateDraftBudgetSubcategoryField,
   savingBudgetSubcategories,
   handleSaveBudgetSubcategories,
+  initiativesReady,
+  draftBudgetInitiatives,
+  addDraftBudgetInitiativeRow,
+  removeDraftBudgetInitiativeRow,
+  updateDraftBudgetInitiativeField,
+  savingBudgetInitiatives,
+  handleSaveBudgetInitiatives,
+  handleDeleteBudgetInitiative,
   vendors,
   showVendorForm,
   editingVendorId,
@@ -936,6 +944,108 @@ function UsersTab({
           </button>
         </div>
       </div>
+
+      {initiativesReady && (
+        <div className="card">
+          <div className="card-header">
+            <h2>Budget Initiatives {draftBudgetInitiatives.length ? `(${draftBudgetInitiatives.length})` : ''}</h2>
+          </div>
+          <div className="sub" style={{ margin: '0 0 8px' }}>
+            Under a sub-category such as Planned Initiatives. A PO that picks a sub-category with initiatives has to pick
+            one. Untick Active to stop offering one on new POs (POs that already use it keep it).
+          </div>
+
+          <div className="sheet-wrap">
+            <table className="sheet">
+              <colgroup>
+                <col style={{ width: '42%' }} />
+                <col />
+                <col style={{ width: '90px' }} />
+                <col className="col-last" />
+              </colgroup>
+              <thead>
+                <tr className="header-row">
+                  <th>Sub-Category</th>
+                  <th>Initiative</th>
+                  <th title="Untick to retire: hidden on new POs">Active</th>
+                  <th className="col-last"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {draftBudgetInitiatives.length === 0 ? (
+                  <tr>
+                    <td className="empty" colSpan={4}>
+                      No initiatives yet.
+                    </td>
+                  </tr>
+                ) : (
+                  [...draftBudgetInitiatives]
+                    .map((c, i) => ({ c, i }))
+                    .sort((a, b) => (a.c.subcategory_id || 0) - (b.c.subcategory_id || 0) || a.i - b.i)
+                    .map(({ c, i }) => (
+                      <tr key={c._existing ? c.id : c._tempId}>
+                        <td>
+                          <select
+                            value={c.subcategory_id ?? ''}
+                            onChange={(e) => updateDraftBudgetInitiativeField(i, 'subcategory_id', Number(e.target.value))}
+                          >
+                            {draftBudgetSubcategories
+                              .filter((sc) => sc._existing)
+                              .map((sc) => {
+                                const cat = draftBudgetCategories.find((x) => x._existing && x.id === sc.category_id)
+                                const type = programs.find((g) => g.id === cat?.program_id)
+                                return (
+                                  <option value={sc.id} key={sc.id}>
+                                    {programs.length > 0 ? `${programLabel(type)} — ` : ''}
+                                    {cat?.name} / {sc.name}
+                                  </option>
+                                )
+                              })}
+                          </select>
+                        </td>
+                        <td>
+                          <input
+                            type="text"
+                            value={c.name}
+                            onChange={(e) => updateDraftBudgetInitiativeField(i, 'name', e.target.value)}
+                          />
+                        </td>
+                        <td className="center-cell">
+                          <input
+                            type="checkbox"
+                            checked={c.active !== false}
+                            onChange={(e) => updateDraftBudgetInitiativeField(i, 'active', e.target.checked)}
+                            aria-label={`${c.name} is active`}
+                          />
+                        </td>
+                        <td className="col-last">
+                          {c._existing ? (
+                            <button className="del-btn" onClick={() => handleDeleteBudgetInitiative(c)}>
+                              Delete
+                            </button>
+                          ) : (
+                            <button className="del-btn" onClick={() => removeDraftBudgetInitiativeRow(i)}>
+                              Remove
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="edit-toolbar" style={{ marginTop: 12 }}>
+            <button className="btn-primary" onClick={handleSaveBudgetInitiatives} disabled={savingBudgetInitiatives}>
+              {savingBudgetInitiatives ? 'Saving…' : 'Save'}
+            </button>
+            <button className="btn-secondary" onClick={addDraftBudgetInitiativeRow} disabled={savingBudgetInitiatives}>
+              + Add Initiative
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="card">
         <div className="card-header">

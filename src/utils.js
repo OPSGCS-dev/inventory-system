@@ -1153,7 +1153,8 @@ export function budgetCategoryLabel(request) {
   const category = request?.budget_categories?.name
   if (!category) return '-'
   const sub = request?.budget_subcategories?.name
-  return sub ? category + ' / ' + sub : category
+  const initiative = request?.budget_initiatives?.name
+  return [category, sub, initiative].filter(Boolean).join(' / ')
 }
 
 // --- Ticket links -------------------------------------------------------------------

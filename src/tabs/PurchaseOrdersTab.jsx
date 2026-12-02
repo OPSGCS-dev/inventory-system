@@ -421,6 +421,10 @@ function PurchaseOrdersTab({
   setPoDraftBudgetCategoryId,
   poDraftBudgetSubcategoryId,
   setPoDraftBudgetSubcategoryId,
+  poDraftBudgetInitiativeId,
+  setPoDraftBudgetInitiativeId,
+  budgetInitiatives,
+  initiativesReady,
   budgetCategories,
   budgetSubcategories,
   poDraftChargeableExpense,
@@ -527,6 +531,12 @@ function PurchaseOrdersTab({
   const availableSubcategories = budgetSubcategories.filter(
     (sc) => sc.category_id === poDraftBudgetCategoryId && (sc.active !== false || sc.id === poDraftBudgetSubcategoryId)
   )
+  // A sub-category with initiatives (Planned Initiatives) asks which one; retired ones stay only on a PO that has them.
+  const availableInitiatives = initiativesReady
+    ? budgetInitiatives.filter(
+        (i) => i.subcategory_id === poDraftBudgetSubcategoryId && (i.active !== false || i.id === poDraftBudgetInitiativeId)
+      )
+    : []
   // The entities of the chosen budget type: the sites on offer are only those whose own entity is in it.
   const draftTypeEntityIds = programsReady ? programSiteIds?.get(poDraftProgramId) || null : null
   const availableSubProjects = entitySites(subProjects, poDraftProjectId, draftTypeEntityIds)
@@ -567,6 +577,7 @@ function PurchaseOrdersTab({
       poSiteName(r, true),
       r.budget_categories?.name,
       r.budget_subcategories?.name,
+      r.budget_initiatives?.name,
       findUserName(users, r.requested_by),
       poStatusText(r),
       r.status,
@@ -1191,6 +1202,7 @@ function PurchaseOrdersTab({
                 <span className="po-detail-value">
                   {r.budget_categories.name}
                   {r.budget_subcategories?.name ? ` — ${r.budget_subcategories.name}` : ''}
+                  {r.budget_initiatives?.name ? ` — ${r.budget_initiatives.name}` : ''}
                 </span>
               </div>
             )}
@@ -2238,6 +2250,27 @@ function PurchaseOrdersTab({
               </div>
             )}
           </div>
+
+          {availableInitiatives.length > 0 && (
+            <div className="field-row" style={{ marginTop: 12 }}>
+              <div>
+                <label htmlFor="po_draft_budget_initiative">Initiative{draftProgram?.active === false ? '' : ' *'}</label>
+                <select
+                  id="po_draft_budget_initiative"
+                  className={poDraftFieldErrors?.budgetInitiative ? 'field-invalid' : ''}
+                  value={availableInitiatives.some((i) => i.id === poDraftBudgetInitiativeId) ? poDraftBudgetInitiativeId : ''}
+                  onChange={(e) => setPoDraftBudgetInitiativeId(e.target.value ? Number(e.target.value) : null)}
+                >
+                  <option value="">Select an initiative…</option>
+                  {availableInitiatives.map((i) => (
+                    <option value={i.id} key={i.id}>
+                      {i.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
 
           <div className="field-row" style={{ marginTop: 12 }}>
             <div>

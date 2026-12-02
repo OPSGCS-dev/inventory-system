@@ -97,6 +97,7 @@ const FIELD_LABELS = {
   currency: 'Currency',
   budget_category_id: 'Budget category',
   budget_subcategory_id: 'Budget sub-category',
+  budget_initiative_id: 'Initiative',
   chargeable_expense: 'Chargeable expense',
   rebill_project_id: 'Re-billed to (entity)',
   invoice_email: 'Invoice email',

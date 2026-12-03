@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import * as XLSX from 'xlsx'
 import PdfReadPanel from './PdfReadPanel.jsx'
 import { buildReminderBody, buildReminderSubject } from '../reminders.js'
 import {
@@ -637,6 +638,52 @@ function PurchaseOrdersTab({
   )
   const poFilters = useColumnFilters(listedPurchaseRequests, poColumns, poView)
   const shownPurchaseRequests = poFilters.filtered
+
+  // Export to Excel: exactly the rows the list shows (search, dates, status / invoice / entity dropdowns and column
+  // filters all applied, in the order shown). The columns the table shows come first, then a few more that help when
+  // working with the numbers (site, budget category, currency, tax, invoices, payment status, ticket).
+  function exportPoList() {
+    const rows = shownPurchaseRequests.map((r) => {
+      const totals = computePoTotals(r)
+      return {
+        ID: r.id,
+        Date: r.created_at ? formatDate(r.created_at) : '',
+        Description: r.description || '',
+        ...(programsReady ? { 'Budget Type': programName(r.program_id) } : {}),
+        Entity: r.projects?.name || '',
+        Site: poSiteName(r, true),
+        Vendor: r.vendors?.name || '',
+        Amount: Math.round(totals.grandTotal * 100) / 100,
+        Currency: (r.currency || 'CAD').toUpperCase(),
+        Status: poStatusText(r),
+        Requestor: findUserName(users, r.requested_by) || '',
+        'Responsible for Next Action': nextStepInfo(r, users).who || '',
+        'PO #': r.po_number || '',
+        'Budget Category': r.budget_categories?.name || '',
+        'Sub-Category': r.budget_subcategories?.name || '',
+        Initiative: r.budget_initiatives?.name || '',
+        Subtotal: Math.round(totals.subtotal * 100) / 100,
+        Tax: Math.round(totals.taxAmount * 100) / 100,
+        'Invoice #s': (r.invoices || []).map((inv) => inv.invoice_number).filter(Boolean).join(', '),
+        'Payment Status': paymentStatusLabel(computePaymentStatus(r)),
+        Ticket: ticketRefLabel(r) || '',
+      }
+    })
+    const ws = XLSX.utils.json_to_sheet(rows)
+    const headers = Object.keys(rows[0] || {})
+    // Columns sized to their longest entry (not too wide); money as real numbers with commas, so Excel can add them up.
+    ws['!cols'] = headers.map((h) => ({ wch: Math.min(48, Math.max(h.length, ...rows.map((x) => String(x[h] ?? '').length)) + 2) }))
+    rows.forEach((_, i) => {
+      for (const h of ['Amount', 'Subtotal', 'Tax']) {
+        const cell = ws[XLSX.utils.encode_cell({ r: i + 1, c: headers.indexOf(h) })]
+        if (cell) cell.z = '#,##0.00'
+      }
+    })
+    ws['!autofilter'] = { ref: ws['!ref'] }
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, 'Purchase Orders')
+    XLSX.writeFile(wb, `purchase-orders-${new Date().toISOString().slice(0, 10)}.xlsx`)
+  }
 
   // Previous / Next arrows on a PO's page: they walk the list the PO was opened from (the main list as filtered and
   // sorted, or one of the My Invoices lists), remembered as it was when the PO was opened so it doesn't shift under you.
@@ -2953,6 +3000,15 @@ function PurchaseOrdersTab({
                 </option>
               ))}
             </select>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={exportPoList}
+              disabled={poLoading || shownPurchaseRequests.length === 0}
+              title="Download the POs listed below (with the search and filters applied) as an Excel file"
+            >
+              Export to Excel
+            </button>
           </div>
         </div>
 

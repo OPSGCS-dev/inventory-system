@@ -646,27 +646,19 @@ function PurchaseOrdersTab({
     const rows = shownPurchaseRequests.map((r) => {
       const totals = computePoTotals(r)
       return {
-        ID: r.id,
         Date: r.created_at ? formatDate(r.created_at) : '',
-        Description: r.description || '',
         ...(programsReady ? { 'Budget Type': programName(r.program_id) } : {}),
         Entity: r.projects?.name || '',
         Site: poSiteName(r, true),
         Vendor: r.vendors?.name || '',
-        Amount: Math.round(totals.grandTotal * 100) / 100,
-        Currency: (r.currency || 'CAD').toUpperCase(),
-        Status: poStatusText(r),
-        Requestor: findUserName(users, r.requested_by) || '',
-        'Responsible for Next Action': nextStepInfo(r, users).who || '',
+        Description: r.description || '',
         'PO #': r.po_number || '',
-        'Budget Category': r.budget_categories?.name || '',
-        'Sub-Category': r.budget_subcategories?.name || '',
-        Initiative: r.budget_initiatives?.name || '',
+        Currency: (r.currency || 'CAD').toUpperCase(),
         Subtotal: Math.round(totals.subtotal * 100) / 100,
-        Tax: Math.round(totals.taxAmount * 100) / 100,
-        'Invoice #s': (r.invoices || []).map((inv) => inv.invoice_number).filter(Boolean).join(', '),
+        'Amount (w/tax)': Math.round(totals.grandTotal * 100) / 100,
+        'Invoice #': (r.invoices || []).map((inv) => inv.invoice_number).filter(Boolean).join(', '),
+        'Budget Category': r.budget_categories?.name || '',
         'Payment Status': paymentStatusLabel(computePaymentStatus(r)),
-        Ticket: ticketRefLabel(r) || '',
       }
     })
     const ws = XLSX.utils.json_to_sheet(rows)
@@ -674,7 +666,7 @@ function PurchaseOrdersTab({
     // Columns sized to their longest entry (not too wide); money as real numbers with commas, so Excel can add them up.
     ws['!cols'] = headers.map((h) => ({ wch: Math.min(48, Math.max(h.length, ...rows.map((x) => String(x[h] ?? '').length)) + 2) }))
     rows.forEach((_, i) => {
-      for (const h of ['Amount', 'Subtotal', 'Tax']) {
+      for (const h of ['Subtotal', 'Amount (w/tax)']) {
         const cell = ws[XLSX.utils.encode_cell({ r: i + 1, c: headers.indexOf(h) })]
         if (cell) cell.z = '#,##0.00'
       }

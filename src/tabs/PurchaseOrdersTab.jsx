@@ -2097,6 +2097,11 @@ function PurchaseOrdersTab({
                       </option>
                     ))}
                 </select>
+                {!(users || []).some((u) => u.id !== loggedInUser?.id && u.active && !isVendorUser(u) && userHasRole(u, 'purchase_req')) && (
+                  <div className="sub" style={{ marginTop: 4 }}>
+                    No one else is listed: only people who are Active and have the Purchase Rec role (Admin &gt; Users) can be chosen.
+                  </div>
+                )}
                 {(poDraftRequisitionerId ?? loggedInUser?.id) !== loggedInUser?.id && (
                   <div className="sub" style={{ marginTop: 4 }}>
                     You make and submit this request; {findUserName(users, poDraftRequisitionerId)} is the requisitioner and is

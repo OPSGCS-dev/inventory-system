@@ -12,6 +12,8 @@ import {
   userDisplayName,
   canSendReminders,
   canCreatePurchaseRequests,
+  isPreparedForOther,
+  isVendorUser,
   draftSubmitBlockReason,
   entitiesAllowedFor,
   isEntityAllowed,
@@ -399,6 +401,9 @@ function PurchaseOrdersTab({
   poLinksReady,
   handleAddPoLink,
   handleRemovePoLink,
+  mayChooseRequisitioner,
+  poDraftRequisitionerId,
+  setPoDraftRequisitionerId,
   poDraftProjectId,
   setPoDraftProjectId,
   programs,
@@ -1270,6 +1275,9 @@ function PurchaseOrdersTab({
                         r.submitted_at
                       )}`
                     : '—'}
+                  {isPreparedForOther(r) && (
+                    <div className="sub">Prepared and submitted by {findUserName(users, r.prepared_by)}</div>
+                  )}
                 </td>
               </tr>
               <tr>
@@ -2065,6 +2073,42 @@ function PurchaseOrdersTab({
                   </>
                 )
               })()}
+            </div>
+          )}
+          {mayChooseRequisitioner && (
+            // Rec for Others: who this request is for. They stay responsible for it (receiving, invoice review,
+            // closing); the person making it only prepares and submits it.
+            <div className="field-row">
+              <div>
+                <label htmlFor="po_draft_requisitioner">Requisitioner (who this request is for)</label>
+                <select
+                  id="po_draft_requisitioner"
+                  value={poDraftRequisitionerId ?? loggedInUser?.id ?? ''}
+                  onChange={(e) => setPoDraftRequisitionerId(e.target.value ? Number(e.target.value) : null)}
+                >
+                  {(users || [])
+                    // only people who hold Purchase Rec can be responsible for a request (not, say, accounting)
+                    .filter((u) => u.id === loggedInUser?.id || (u.active && !isVendorUser(u) && userHasRole(u, 'purchase_req')))
+                    .sort((a, b) => userDisplayName(a).localeCompare(userDisplayName(b)))
+                    .map((u) => (
+                      <option value={u.id} key={u.id}>
+                        {userDisplayName(u)}
+                        {u.id === loggedInUser?.id ? ' (me)' : ''}
+                      </option>
+                    ))}
+                </select>
+                {!(users || []).some((u) => u.id !== loggedInUser?.id && u.active && !isVendorUser(u) && userHasRole(u, 'purchase_req')) && (
+                  <div className="sub" style={{ marginTop: 4 }}>
+                    No one else is listed: only people who are Active and have the Purchase Rec role (Admin &gt; Users) can be chosen.
+                  </div>
+                )}
+                {(poDraftRequisitionerId ?? loggedInUser?.id) !== loggedInUser?.id && (
+                  <div className="sub" style={{ marginTop: 4 }}>
+                    You make and submit this request; {findUserName(users, poDraftRequisitionerId)} is the requisitioner and is
+                    responsible for it from here (confirming the work, reviewing invoices, closing the PO).
+                  </div>
+                )}
+              </div>
             </div>
           )}
           <div className="field-row">

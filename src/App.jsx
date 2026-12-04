@@ -34,6 +34,9 @@ import {
   canEditInventory,
   canAccessTicketing,
   canCreatePurchaseRequests,
+  canPrepareForOthers,
+  draftOwnerId,
+  findUserName,
   draftSubmitBlockReason,
   canApproveRequests,
   canApproveVendors,
@@ -243,6 +246,10 @@ function App() {
   const [poFormOpen, setPoFormOpen] = useState(false)
   const [poDraftId, setPoDraftId] = useState(null)
   const [poDraftProjectId, setPoDraftProjectId] = useState(null)
+  // Who a request is FOR when a Rec for Others person makes it on someone's behalf (null = themselves).
+  // `preparedByReady` is false until add_po_prepared_by.sql has been run (the choice is hidden until then).
+  const [poDraftRequisitionerId, setPoDraftRequisitionerId] = useState(null)
+  const [preparedByReady, setPreparedByReady] = useState(false)
   const [poDraftVendorId, setPoDraftVendorId] = useState(null)
   const [poDraftNotes, setPoDraftNotes] = useState('')
   const [poDraftDescription, setPoDraftDescription] = useState('')
@@ -884,6 +891,12 @@ function App() {
     }
     setPurchaseRequests(data ?? [])
     setPoLoading(false)
+    // Has add_po_prepared_by.sql been run? (the column only comes back once it exists)
+    if ((data ?? []).length > 0) setPreparedByReady('prepared_by' in data[0])
+    else {
+      const probe = await supabase.from('purchase_requests').select('prepared_by').limit(1)
+      setPreparedByReady(!probe.error)
+    }
   }
 
   // Re-fetches just the one request an action touched (with the same deep
@@ -1381,6 +1394,7 @@ function App() {
       Inventory: u.roles?.includes('inventory') ? 'Yes' : '',
       Ticketing: u.roles?.includes('ticketing') ? 'Yes' : '',
       'Purchase Rec': u.roles?.includes('purchase_req') ? 'Yes' : '',
+      'Rec for Others': u.roles?.includes('purchase_req_proxy') ? 'Yes' : '',
       'Purchase Rec Approval': u.roles?.includes('purchase_rec_approval') ? 'Yes' : '',
       Purchaser: u.roles?.includes('po_issue') ? 'Yes' : '',
       'Invoice Matching': u.roles?.includes('invoice_matching') ? 'Yes' : '',
@@ -1502,6 +1516,9 @@ function App() {
       if (truthyCsvFlag(getCell(row, 'Inventory'))) roles.push('inventory')
       if (truthyCsvFlag(getCell(row, 'Ticketing'))) roles.push('ticketing')
       if (truthyCsvFlag(getCell(row, 'Purchase Rec'))) roles.push('purchase_req')
+      // a file from before this role existed has no such column: leave the person's setting alone
+      const proxyCell = getCell(row, 'Rec for Others')
+      if (proxyCell !== undefined ? truthyCsvFlag(proxyCell) : existing.roles?.includes('purchase_req_proxy')) roles.push('purchase_req_proxy')
       if (truthyCsvFlag(getCell(row, 'Purchase Rec Approval'))) roles.push('purchase_rec_approval')
       if (truthyCsvFlag(getCell(row, 'Purchaser')) || truthyCsvFlag(getCell(row, 'PO Issue'))) roles.push('po_issue')
       if (truthyCsvFlag(getCell(row, 'Invoice Matching'))) roles.push('invoice_matching')
@@ -2239,12 +2256,21 @@ function App() {
     [parts, poDraftEligiblePartIds]
   )
 
+  // Rec for Others people (and only once add_po_prepared_by.sql is run) can say who a request is for. On an existing
+  // draft only the person who made it can change that.
+  const poDraftExisting = poDraftId ? purchaseRequests.find((r) => r.id === poDraftId) : null
+  const mayChooseRequisitioner =
+    preparedByReady &&
+    canPrepareForOthers(loggedInUser) &&
+    (!poDraftExisting || !draftOwnerId(poDraftExisting) || draftOwnerId(poDraftExisting) === loggedInUser?.id)
+
   function openPoDraftForm(existing, prefill) {
     setPoDraftInvoiceNumber('')
     setPoDraftInvoiceAmount('')
     setPoDraftNewInvoiceFile(null)
     if (existing) {
       setPoDraftId(existing.id)
+      setPoDraftRequisitionerId(existing.requested_by ?? loggedInUser?.id ?? null)
       setPoDraftProjectId(existing.project_id)
       setPoDraftProgramId(existing.program_id ?? defaultProgramFor(existing.project_id))
       setPoDraftVendorId(existing.vendor_id)
@@ -2308,6 +2334,7 @@ function App() {
       )
     } else {
       setPoDraftId(null)
+      setPoDraftRequisitionerId(loggedInUser?.id ?? null)
       // A new request starts on an entity the person may create requests for.
       const mayUse = entitiesAllowedFor(loggedInUserWithScopes, 'purchase_req', projects)
       // With projects set up the site starts empty (the one picked on the inventory screens has nothing to do with
@@ -2783,6 +2810,13 @@ function App() {
         quoteFileName = poDraftNewQuoteFile.name
       }
 
+      // A Rec for Others person says who the request is for: requested_by is that person (and stays responsible for
+      // it), prepared_by is the person who made it (empty when they made it for themselves).
+      const requisitionerToSave = mayChooseRequisitioner ? poDraftRequisitionerId || loggedInUser.id : null
+      const requesterFields = mayChooseRequisitioner
+        ? { requested_by: requisitionerToSave, prepared_by: requisitionerToSave !== loggedInUser.id ? loggedInUser.id : null }
+        : null
+
       let requestId = poDraftId
       let replacedLineIds = []
       if (requestId) {
@@ -2804,6 +2838,7 @@ function App() {
           .update({
             ...newValues,
             ...(programsReady ? { program_id: poDraftProgramId } : {}),
+            ...(requesterFields || {}),
             sub_project_id: subProjectToSave,
             // only sent when needed, so saving still works before add_multi_site_pos.sql has been run
             ...(multiSitesToSave || purchaseRequests.find((r) => r.id === requestId)?.multi_sites ? { multi_sites: multiSitesToSave } : {}),
@@ -2844,6 +2879,9 @@ function App() {
           if (programsReady && existing.program_id !== poDraftProgramId) {
             const programName = (id) => programs.find((g) => g.id === id)?.name || '—'
             changeLines.push(`Budget Type: ${programName(existing.program_id)} → ${programName(poDraftProgramId)}`)
+          }
+          if (requesterFields && existing.requested_by !== requesterFields.requested_by) {
+            changeLines.push(`Requisitioner: ${findUserName(users, existing.requested_by)} → ${findUserName(users, requesterFields.requested_by)} (prepared by ${findUserName(users, loggedInUser.id)})`)
           }
           if (existing.project_id !== newValues.project_id) {
             changeLines.push(`Entity: ${projectName(existing.project_id)} → ${projectName(newValues.project_id)}`)
@@ -2922,6 +2960,7 @@ function App() {
             currency: poDraftCurrency.trim() || 'CAD',
             status: 'draft',
             requested_by: loggedInUser.id,
+            ...(requesterFields || {}),
             ticket_system_ticket_id: poDraftTicketSystemTicketId,
             ticket_system_ticket_number: poDraftTicketSystemTicketNumber,
           })
@@ -2929,6 +2968,9 @@ function App() {
           .single()
         if (error) throw error
         requestId = data.id
+        if (requesterFields?.prepared_by) {
+          await logPoActivity(requestId, `Prepared by ${findUserName(users, loggedInUser.id)} on behalf of ${findUserName(users, requesterFields.requested_by)}`)
+        }
       }
 
       const { error: lineError } = await supabase.from('purchase_request_lines').insert(
@@ -3098,12 +3140,18 @@ function App() {
         .from('purchase_requests')
         .update({
           status: 'submitted',
-          requested_by: loggedInUser.id,
+          // a request made for someone else stays in their name; an older draft with no owner goes under the submitter's
+          requested_by: request.requested_by || loggedInUser.id,
           submitted_at: new Date().toISOString(),
         })
         .eq('id', request.id)
       if (error) throw error
-      await logPoActivity(request.id, 'Submitted for approval')
+      await logPoActivity(
+        request.id,
+        request.prepared_by && request.requested_by && request.prepared_by !== request.requested_by
+          ? `Submitted for approval by ${findUserName(users, loggedInUser.id)} on behalf of ${findUserName(users, request.requested_by)}`
+          : 'Submitted for approval'
+      )
       flashPoStatus('Request submitted.', true)
       await refreshPurchaseRequest(request.id)
     } catch (error) {
@@ -6070,6 +6118,9 @@ function App() {
           poLinksReady={poLinksReady}
           handleAddPoLink={handleAddPoLink}
           handleRemovePoLink={handleRemovePoLink}
+          mayChooseRequisitioner={mayChooseRequisitioner}
+          poDraftRequisitionerId={poDraftRequisitionerId}
+          setPoDraftRequisitionerId={setPoDraftRequisitionerId}
           poDraftProjectId={poDraftProjectId}
           setPoDraftProjectId={setPoDraftProjectId}
           programs={programs}

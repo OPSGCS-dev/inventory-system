@@ -412,6 +412,8 @@ export const PO_ROLE_OPTIONS = [
   { value: 'inventory', label: 'Inventory' },
   { value: 'ticketing', label: 'Ticketing' },
   { value: 'purchase_req', label: 'Purchase Rec' },
+  // A sub-group of Purchase Rec: may create a request on behalf of someone else (add_po_prepared_by.sql)
+  { value: 'purchase_req_proxy', label: 'Rec for Others' },
   { value: 'purchase_rec_approval', label: 'Purchase Rec Approval' },
   { value: 'po_issue', label: 'Purchaser' },
   { value: 'invoice_matching', label: 'Invoice Matching' },
@@ -603,12 +605,36 @@ export function canEditInventory(user) {
 // created it (purchase_requests.requested_by is set when the draft is first saved) and only that person submits
 // it, so the PO can't end up "from" someone else. A draft from before owners were recorded (no requested_by)
 // can be submitted by anyone who can create requests, who then becomes its requester. Admin is not an exception.
+//
+// On behalf of someone else (people with the Rec for Others role, add_po_prepared_by.sql): requested_by is the person
+// the request is FOR and who stays responsible for it (receiving, invoice review, closing -- everything that keys off
+// the requester), and prepared_by is the person who actually made it. Only the preparer submits the draft. prepared_by
+// is empty for an ordinary request (same person), so `draftOwnerId` is "whoever made it" either way.
+export function draftOwnerId(request) {
+  return request?.prepared_by || request?.requested_by || null
+}
+
 export function draftSubmitBlockReason(user, request, users) {
   if (!canCreatePurchaseRequests(user, request?.project_id)) return "You don't have permission to submit requests."
-  if (request?.requested_by && request.requested_by !== user?.id) {
-    return `Only ${findUserName(users || [], request.requested_by)} can submit this draft.`
+  const owner = draftOwnerId(request)
+  if (owner && owner !== user?.id) {
+    return `Only ${findUserName(users || [], owner)} can submit this draft.`
+  }
+  // a draft for someone else can only go in by a person still allowed to prepare requests for others
+  if (request?.requested_by && request.requested_by !== user?.id && !canPrepareForOthers(user)) {
+    return "You no longer have permission to submit a request on someone else's behalf."
   }
   return ''
+}
+
+// Purchase Rec people who may also create a request on behalf of another person (the "Rec for Others" sub-group).
+export function canPrepareForOthers(user) {
+  return userHasRole(user, 'purchase_req') && userHasRole(user, 'purchase_req_proxy')
+}
+
+// A request made by one person for another ("Prepared by X" shows beside the requester).
+export function isPreparedForOther(request) {
+  return Boolean(request?.prepared_by && request?.requested_by && request.prepared_by !== request.requested_by)
 }
 
 export function canCreatePurchaseRequests(user, projectId) {

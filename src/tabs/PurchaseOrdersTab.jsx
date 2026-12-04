@@ -2087,7 +2087,8 @@ function PurchaseOrdersTab({
                   onChange={(e) => setPoDraftRequisitionerId(e.target.value ? Number(e.target.value) : null)}
                 >
                   {(users || [])
-                    .filter((u) => u.id === loggedInUser?.id || u.id === poDraftRequisitionerId || (u.active && !isVendorUser(u)))
+                    // only people who hold Purchase Rec can be responsible for a request (not, say, accounting)
+                    .filter((u) => u.id === loggedInUser?.id || (u.active && !isVendorUser(u) && userHasRole(u, 'purchase_req')))
                     .sort((a, b) => userDisplayName(a).localeCompare(userDisplayName(b)))
                     .map((u) => (
                       <option value={u.id} key={u.id}>

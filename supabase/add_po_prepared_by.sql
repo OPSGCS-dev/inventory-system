@@ -49,6 +49,13 @@ begin
          or new.requested_by is distinct from old.requested_by then
         raise exception 'Only the person who created a draft can submit it.' using errcode = 'P0001';
       end if;
+      -- and the person it is for must be an active Purchase Rec holder (not, say, someone in accounting)
+      if not exists (
+        select 1 from public.users t
+         where t.id = new.requested_by and t.active and 'purchase_req' = any (coalesce(t.roles, '{}'))
+      ) then
+        raise exception 'A request can only be made on behalf of someone who holds the Purchase Rec role.' using errcode = 'P0001';
+      end if;
     end if;
   end if;
   return new;

@@ -437,6 +437,7 @@ function OwnershipTab({
                 <option value="storage">Oshawa</option>
                 <option value="barn">Barn</option>
                 <option value="office">Office</option>
+                <option value="nrg">NRG</option>
               </select>
               <span className="sub" style={{ margin: 0 }}>and end up in:</span>
               <select value={toLoc === 'site' && toProject && !hasSiteStock(toProject) ? 'storage' : toLoc} onChange={(e) => setToLoc(e.target.value)}>
@@ -446,6 +447,7 @@ function OwnershipTab({
                 <option value="storage">Oshawa</option>
                 <option value="barn">Barn</option>
                 <option value="office">Office</option>
+                <option value="nrg">NRG</option>
               </select>
               <span className="sub" style={{ margin: 0 }}>
                 The move is assumed to have already happened, so the owner and the location change together. Each saved transfer also creates a PO from the sender to the receiver, which starts at the Requested stage and is taken through approval by hand.

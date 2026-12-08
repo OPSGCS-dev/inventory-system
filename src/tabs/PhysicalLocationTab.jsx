@@ -3,7 +3,7 @@ import Papa from 'papaparse'
 import { supabase } from '../supabaseClient'
 import { shortProjectName } from '../utils'
 import {
-  BARN, INCOMING_BG, OFFICE, STORAGE, allLocationKeys, downloadCsv, hasSiteStock, locLabel, offSiteUnits, parseLocKey, qtyAt, rpcErrorText, siteKey,
+  BARN, INCOMING_BG, NRG, OFFICE, STORAGE, allLocationKeys, downloadCsv, hasSiteStock, locLabel, offSiteUnits, parseLocKey, qtyAt, rpcErrorText, siteKey,
 } from '../stockUtils'
 
 // Where every part physically sits: Oshawa, the Barn, the Office, or on an entity's own site (an entity
@@ -43,7 +43,7 @@ function PhysicalLocationTab({
     setTimeout(() => setStatus(null), ok ? 3500 : 9000)
   }
 
-  // Oshawa, Barn, Office, then each site. A site that holds nothing and belongs to an entity with no site is
+  // Oshawa, Barn, Office, NRG, then each site. A site that holds nothing and belongs to an entity with no site is
   // left out; one that still has units on it (before add_office_location.sql moves them) is shown so they can be seen.
   const keys = useMemo(() => {
     const leftovers = projects
@@ -54,7 +54,7 @@ function PhysicalLocationTab({
   }, [projects, stockItems])
   const placeCols = keys
   const colHead = (k) =>
-    k === STORAGE ? 'Oshawa' : k === BARN ? 'Barn' : k === OFFICE ? 'Office' : shortProjectName(projects.find((p) => siteKey(p.id) === k)?.name || '')
+    k === STORAGE ? 'Oshawa' : k === BARN ? 'Barn' : k === OFFICE ? 'Office' : k === NRG ? 'NRG' : shortProjectName(projects.find((p) => siteKey(p.id) === k)?.name || '')
   const label = (k) => locLabel(k, projects)
 
   const items = useMemo(() => {

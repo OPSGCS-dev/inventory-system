@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { shortProjectName } from '../utils'
-import { BARN, OFFICE, STORAGE, hasSiteStock, offSiteUnits, qtyAt, siteKey } from '../stockUtils'
+import { BARN, NRG, OFFICE, STORAGE, hasSiteStock, offSiteUnits, qtyAt, siteKey } from '../stockUtils'
 import PartDescription from './PartDescription'
 
 // Two small prompts that ask WHERE the physical units go (add_stock_location_choice.sql):
@@ -11,11 +11,11 @@ import PartDescription from './PartDescription'
 const placeName = (value, project) =>
   value === 'site'
     ? `${shortProjectName(project?.name || '')} (on-site shelf)`
-    : value === STORAGE ? 'Oshawa' : value === BARN ? 'Barn' : 'Office'
+    : value === STORAGE ? 'Oshawa' : value === BARN ? 'Barn' : value === NRG ? 'NRG' : 'Office'
 
 // The places an entity's units can be put: its own site (only if it keeps parts on one), Oshawa, Barn, Office.
 export function placeChoices(project) {
-  const list = [STORAGE, BARN, OFFICE]
+  const list = [STORAGE, BARN, OFFICE, NRG]
   return hasSiteStock(project) ? ['site', ...list] : list
 }
 
@@ -122,6 +122,7 @@ export function AdjustmentLocationDialog({ changes, busy, onConfirm, onCancel })
           <option value={STORAGE}>Oshawa</option>
           <option value={BARN}>Barn</option>
           <option value={OFFICE}>Office</option>
+          <option value={NRG}>NRG</option>
           <option value="site">Each entity&apos;s on-site shelf</option>
         </select>
         <span className="sub" style={{ margin: 0 }}>(rows where that isn&apos;t possible are left for you to choose)</span>

@@ -677,10 +677,10 @@ function App() {
     }
     setStockStatus(null)
 
-    // where each part physically is: { storage (Oshawa), barn, office, site: { [entity id]: qty } }
+    // where each part physically is: { storage (Oshawa), barn, office, nrg, site: { [entity id]: qty } }
     const locByPart = new Map()
     for (const row of locRes.data ?? []) {
-      if (!locByPart.has(row.part_gcs_id)) locByPart.set(row.part_gcs_id, { storage: 0, barn: 0, office: 0, site: {} })
+      if (!locByPart.has(row.part_gcs_id)) locByPart.set(row.part_gcs_id, { storage: 0, barn: 0, office: 0, nrg: 0, site: {} })
       const entry = locByPart.get(row.part_gcs_id)
       if (row.location === 'site') entry.site[row.project_id] = (entry.site[row.project_id] || 0) + row.quantity
       else entry[row.location] += row.quantity
@@ -714,7 +714,7 @@ function App() {
           perProject: entry.perProject,
           targetSum: computeTargetSum(values),
           onHandSum,
-          loc: locByPart.get(entry.gcs_id) || { storage: 0, barn: 0, office: 0, site: {} },
+          loc: locByPart.get(entry.gcs_id) || { storage: 0, barn: 0, office: 0, nrg: 0, site: {} },
         }
       })
       .sort((a, b) => a.gcs_id - b.gcs_id)
@@ -3651,7 +3651,7 @@ function App() {
   // are kept as spares into stock; re-selecting it after moving away would roll
   // stock in again, so this only fires on the actual transition into it. Parts
   // marked Used immediately and consumables are never added.
-  // `location` (parts only, when the person was asked where the units are) is 'site' | 'storage' | 'barn' | 'office'.
+  // `location` (parts only, when the person was asked where the units are) is 'site' | 'storage' | 'barn' | 'office' | 'nrg'.
   async function handleSetWorkStatus(request, kind, status, location) {
     if (!loggedInUser) {
       flashPoStatus('You must be logged in.', false)

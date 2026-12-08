@@ -28,8 +28,11 @@ end loop;
 
 create temp table _touched (part integer primary key) on commit drop;
 insert into _touched values (1), (3), (6), (22), (23), (24), (25), (26), (27), (40), (44), (63), (78), (81), (82), (83), (91), (95), (96), (139), (146), (160), (163), (167), (172), (174), (179), (181), (197), (199), (202), (203), (218), (220), (223), (232), (233), (237), (239), (245), (263), (286), (293), (300), (302), (318), (319), (321), (324), (327), (328), (337), (340), (341), (342), (343), (344), (345), (358), (359), (360), (365), (367), (369), (370), (373), (376), (429);
-if exists (select 1 from _touched t where not exists (select 1 from public.parts p where p.gcs_id = t.part)) then
-  raise exception 'Some parts are not in the Master List: %', (select array_agg(t.part) from _touched t where not exists (select 1 from public.parts p where p.gcs_id = t.part));
+-- a part that this database's Master List doesn't have (e.g. one added on the live site only) is skipped, not invented
+select string_agg(t.part::text, ', ') into bad from _touched t where not exists (select 1 from public.parts p where p.gcs_id = t.part);
+if bad is not null then
+  raise notice 'Skipped, not in this database''s Master List: %. Add them to the Master List and their stock separately.', bad;
+  delete from _touched t where not exists (select 1 from public.parts p where p.gcs_id = t.part);
 end if;
 
 -- what the database must hold now (from the 2026-12-08 exports)
@@ -453,6 +456,11 @@ insert into _loc_after values
   (373, 'storage', null, 1),
   (376, 'storage', null, 1),
   (429, 'site', 'SunE Unity LP', 1);
+
+delete from _own_before where part not in (select part from _touched);
+delete from _loc_before where part not in (select part from _touched);
+delete from _own_after where part not in (select part from _touched);
+delete from _loc_after where part not in (select part from _touched);
 
 -- 1. precondition: the database still matches the exports for these parts
 create temp table _own_now on commit drop as

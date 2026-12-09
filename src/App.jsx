@@ -1195,13 +1195,17 @@ function App() {
   const activePrograms = programs.filter((g) => g.active !== false)
   const defaultProgramFor = (projectId) =>
     activePrograms.find((g) => programSiteIds.get(g.id)?.has(projectId))?.id ?? activePrograms[0]?.id ?? programs[0]?.id ?? null
+  // The entities the stock screens list: in a budget type that keeps inventory AND not switched off on the entity
+  // itself (projects.holds_inventory, add_entity_holds_inventory.sql; before that SQL is run the column is absent
+  // and every entity counts as holding inventory, as before).
   const inventoryProjects = useMemo(() => {
-    if (!programs.some((g) => g.tracks_inventory)) return projects
+    const holds = (p) => p.holds_inventory !== false
+    if (!programs.some((g) => g.tracks_inventory)) return projects.filter(holds)
     const ids = new Set()
     for (const g of programs) {
       if (g.tracks_inventory) for (const id of programSiteIds.get(g.id) || []) ids.add(id)
     }
-    return projects.filter((p) => ids.has(p.id))
+    return projects.filter((p) => ids.has(p.id) && holds(p))
   }, [projects, programs, programSiteIds])
   // A site added in Admin starts in the first project unless another is ticked.
   useEffect(() => {
@@ -5551,6 +5555,18 @@ function App() {
     }
   }
 
+  // The "Holds inventory" tick box on an entity (add_entity_holds_inventory.sql): an entity that is only here to
+  // make POs (no spare parts of its own) is left off Required Inventory, Ownership and Physical Location.
+  async function handleUpdateProjectHoldsInventory(projectId, holds) {
+    setProjects((prev) => prev.map((p) => (p.id === projectId ? { ...p, holds_inventory: holds } : p)))
+    const { error } = await supabase.from('projects').update({ holds_inventory: holds }).eq('id', projectId)
+    if (error) {
+      console.error(error)
+      flashUsersStatus('Could not save that. Run supabase/add_entity_holds_inventory.sql in the Supabase SQL editor first.', false)
+      await loadProjects()
+    }
+  }
+
   // The "Can re-bill expenses" tick box on an entity (add_po_rebill_entity.sql): only these entities' POs can be
   // marked Chargeable Expense and re-billed to another entity.
   async function handleUpdateProjectCanRebill(projectId, canRebill) {
@@ -6378,6 +6394,7 @@ function App() {
           handleUpdateProjectCode={handleUpdateProjectCode}
           handleUpdateProjectNoSite={handleUpdateProjectNoSite}
           handleUpdateProjectCanRebill={handleUpdateProjectCanRebill}
+          handleUpdateProjectHoldsInventory={handleUpdateProjectHoldsInventory}
           draftSubProjects={draftSubProjects}
           addDraftSubProjectRow={addDraftSubProjectRow}
           removeDraftSubProjectRow={removeDraftSubProjectRow}

@@ -172,6 +172,7 @@ function UsersTab({
   handleUpdateProjectCode,
   handleUpdateProjectNoSite,
   handleUpdateProjectCanRebill,
+  handleUpdateProjectHoldsInventory,
   draftSubProjects,
   addDraftSubProjectRow,
   removeDraftSubProjectRow,
@@ -1351,6 +1352,7 @@ function UsersTab({
               <col />
               {programs.length > 0 && <col style={{ width: '35%' }} />}
               <col style={{ width: '20%' }} />
+              {projects.some((p) => 'holds_inventory' in p) && <col style={{ width: '14%' }} />}
               {projects.some((p) => 'po_no_site' in p) && <col style={{ width: '18%' }} />}
               {projects.some((p) => 'can_rebill' in p) && <col style={{ width: '18%' }} />}
             </colgroup>
@@ -1359,6 +1361,9 @@ function UsersTab({
                 <th>Name</th>
                 {programs.length > 0 && <th>Budget Types</th>}
                 <th>PO Code</th>
+                {projects.some((p) => 'holds_inventory' in p) && (
+                  <th title="Tick for an entity that keeps spare parts. Left unticked, the entity can still be used on POs but is not listed on Required Inventory, Ownership or Physical Location.">Holds inventory</th>
+                )}
                 {projects.some((p) => 'po_no_site' in p) && (
                   <th title="Tick for a ground-mount entity: the PO form won't ask which site a PO is for.">No site question on POs</th>
                 )}
@@ -1398,6 +1403,15 @@ function UsersTab({
                         style={{ width: 60, textAlign: 'center' }}
                       />
                     </td>
+                    {'holds_inventory' in p && (
+                      <td className="center-cell">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(p.holds_inventory)}
+                          onChange={(e) => handleUpdateProjectHoldsInventory(p.id, e.target.checked)}
+                        />
+                      </td>
+                    )}
                     {'po_no_site' in p && (
                       <td className="center-cell">
                         <input

@@ -1350,11 +1350,11 @@ function UsersTab({
           <table className="sheet">
             <colgroup>
               <col />
-              {programs.length > 0 && <col style={{ width: '35%' }} />}
-              <col style={{ width: '20%' }} />
-              {projects.some((p) => 'holds_inventory' in p) && <col style={{ width: '14%' }} />}
-              {projects.some((p) => 'po_no_site' in p) && <col style={{ width: '18%' }} />}
-              {projects.some((p) => 'can_rebill' in p) && <col style={{ width: '18%' }} />}
+              {programs.length > 0 && <col style={{ width: '27%' }} />}
+              <col style={{ width: '9%' }} />
+              {projects.some((p) => 'holds_inventory' in p) && <col style={{ width: '11%' }} />}
+              {projects.some((p) => 'po_no_site' in p) && <col style={{ width: '13%' }} />}
+              {projects.some((p) => 'can_rebill' in p) && <col style={{ width: '13%' }} />}
             </colgroup>
             <thead>
               <tr className="header-row">

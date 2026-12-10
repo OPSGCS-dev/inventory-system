@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Papa from 'papaparse'
 import { supabase } from '../supabaseClient'
 import { computeTargetSum, shortProjectName, normalizeHeader } from '../utils'
-import { INCOMING_BG, downloadCsv, hasSiteStock, offSiteUnits, ownedBy, rpcErrorText, totalOwned } from '../stockUtils'
+import { INCOMING_BG, addToRequiredInventory, downloadCsv, hasSiteStock, offSiteUnits, ownedBy, rpcErrorText, totalOwned } from '../stockUtils'
 
 import PartDescription from './PartDescription'
 import { AdjustmentLocationDialog } from './StockLocationDialogs'
@@ -230,6 +230,18 @@ function OwnershipTab({
     // A receiver with no site of its own (FLOPS, Firelight) can't have units "on its site": they go to Oshawa.
     const receiver = projects.find((p) => String(p.id) === String(toId))
     const endLoc = toLoc === 'site' && receiver && !hasSiteStock(receiver) ? 'storage' : toLoc
+    // The stock functions refuse to give an entity a part it doesn't use, so offer to add it to its Required Inventory.
+    if (!item.perProject[Number(toId)]) {
+      const name = receiver ? shortProjectName(receiver.name) : 'The receiving entity'
+      if (!window.confirm(`${name} doesn't use part ${item.gcs_id} yet. Add it to ${name}'s Required Inventory (no target stock) and transfer?`)) return
+      setBusyPart(item.gcs_id)
+      const addError = await addToRequiredInventory(Number(toId), item.gcs_id)
+      if (addError) {
+        setBusyPart(null)
+        console.error(addError)
+        return flash(`Could not add the part to ${name}'s Required Inventory: ${addError.message}`, false)
+      }
+    }
     setBusyPart(item.gcs_id)
     const { data: journalId, error } = await supabase.rpc('fn_stock_transfer', {
       p_part: item.gcs_id,
@@ -694,8 +706,8 @@ function OwnershipTab({
                               </td>
                               <td className="center-cell">
                                 <button className="btn-secondary" style={{ whiteSpace: 'nowrap' }} onClick={() => doTransfer(item)}
-                                  title={toId && !toOk ? "The receiving entity doesn't use this part — add it on Required Inventory first." : undefined}
-                                  disabled={busyPart === item.gcs_id || !toId || !toOk || !transferNote.trim() || !qtyByPart[item.gcs_id]}>
+                                  title={toId && !toOk ? "The receiving entity doesn't use this part yet — Transfer will offer to add it to its Required Inventory." : undefined}
+                                  disabled={busyPart === item.gcs_id || !toId || !transferNote.trim() || !qtyByPart[item.gcs_id]}>
                                   {busyPart === item.gcs_id ? 'Saving…' : 'Transfer'}
                                 </button>
                               </td>

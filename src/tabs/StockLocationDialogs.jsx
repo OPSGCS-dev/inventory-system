@@ -77,6 +77,67 @@ export function ReceiveLocationDialog({ request, project, parts, busy, onConfirm
   )
 }
 
+// Record Part Use found the entity it is charged to short of units: hand over the missing ones from other entities
+// that hold units in the same shared place (Stock Transfer, Oshawa -> Oshawa, so nothing moves physically), then
+// the use can be recorded. senders: [{ project, avail }]; onConfirm gets [{ from: entity id, qty }].
+// Which entity sends is a money question (each transfer is a PO from the sender to the receiver), so the boxes
+// start empty unless only one entity can cover it.
+export function UseTransferDialog({ item, part, toProject, placeLabel, need, senders, receiverUsesPart, busy, onConfirm, onCancel }) {
+  const [qty, setQty] = useState(() => {
+    const only = senders.length === 1 && senders[0].avail >= need ? senders[0] : null
+    return only ? { [only.project.id]: String(need) } : {}
+  })
+  const num = (id) => Math.max(0, Math.floor(Number(qty[id]) || 0))
+  const total = senders.reduce((s, x) => s + num(x.project.id), 0)
+  const overSender = senders.some((x) => num(x.project.id) > x.avail)
+  const ready = total === need && !overSender
+  const toName = shortProjectName(toProject.name)
+
+  return (
+    <Shell title={`Transfer ${need} to ${toName} first`} onCancel={busy ? () => {} : onCancel} wide>
+      <p className="sub" style={{ margin: '0 0 8px' }}>
+        <strong>{item.gcs_id}</strong> {part?.description ? `— ${String(part.description).split('\n')[0]}` : ''}. {toName} needs {need} more than it owns
+        that can be used from {placeLabel}. Take them from the entities below; the units stay in {placeLabel}, only the owner changes.
+        Each transfer also creates a PO from the sending entity to {toName}, which then goes through approval by hand.
+      </p>
+      {!receiverUsesPart && (
+        <p className="sub" style={{ margin: '0 0 8px', color: 'var(--warn)' }}>
+          {toName} doesn&apos;t use this part yet, so it will be added to its Required Inventory (no target stock) first.
+        </p>
+      )}
+      <div className="sheet-wrap">
+        <table className="sheet">
+          <thead>
+            <tr className="header-row">
+              <th>Send from</th><th className="center-cell">Can send</th><th className="center-cell">Send</th>
+            </tr>
+          </thead>
+          <tbody>
+            {senders.map((s) => (
+              <tr key={s.project.id}>
+                <td>{s.project.name}</td>
+                <td className="center-cell">{s.avail}</td>
+                <td className="center-cell">
+                  <input type="number" min="0" max={s.avail} value={qty[s.project.id] ?? ''} disabled={busy}
+                    onChange={(e) => setQty((p) => ({ ...p, [s.project.id]: e.target.value }))} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="edit-toolbar" style={{ marginTop: 12 }}>
+        <span className="sub" style={{ margin: 0 }}>{total} of {need} chosen{overSender ? ' — more than an entity can send' : ''}</span>
+        <button className="btn-primary" disabled={!ready || busy}
+          onClick={() => onConfirm(senders.filter((s) => num(s.project.id) > 0).map((s) => ({ from: s.project.id, qty: num(s.project.id) })))}>
+          {busy ? 'Saving…' : `Transfer ${need} to ${toName}`}
+        </button>
+        <button className="btn-secondary" disabled={busy} onClick={onCancel}>Cancel</button>
+      </div>
+    </Shell>
+  )
+}
+
 // changes: [{ key, gcs_id, part, project, item, from, to }]. onConfirm gets { [key]: location | null } where null
 // means "automatic" (decreases only: the site's own shelf first, then Oshawa, Barn, Office).
 export function AdjustmentLocationDialog({ changes, busy, onConfirm, onCancel }) {

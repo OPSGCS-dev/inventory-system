@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import Papa from 'papaparse'
 import { supabase } from '../supabaseClient'
 import { shortProjectName } from '../utils'
 import {
-  BARN, INCOMING_BG, NRG, OFFICE, STORAGE, allLocationKeys, downloadCsv, hasSiteStock, locLabel, offSiteUnits, parseLocKey, qtyAt, rpcErrorText, siteKey,
+  BARN, INCOMING_BG, NRG, OFFICE, STORAGE, addToRequiredInventory, allLocationKeys, downloadCsv, hasSiteStock, locLabel, offSiteUnits, ownedBy, parseLocKey,
+  qtyAt, rpcErrorText, siteKey, usableAt,
 } from '../stockUtils'
 
 // Where every part physically sits: Oshawa, the Barn, the Office, or on an entity's own site (an entity
@@ -12,6 +13,7 @@ import {
 // transferring ownership first (Stock Transfer on the Ownership tab, which moves them
 // together). Update Location moves units between places; Record Part Use takes units out.
 import PartDescription from './PartDescription'
+import { UseTransferDialog } from './StockLocationDialogs'
 
 function PhysicalLocationTab({
   canEdit,
@@ -22,6 +24,7 @@ function PhysicalLocationTab({
   stockLoading,
   loadError,
   reloadStock,
+  reloadPurchaseRequests,
   focusGcsId,
   onFocusDone,
   onShowOwnership,
@@ -35,7 +38,8 @@ function PhysicalLocationTab({
   const [search, setSearch] = useState('')
   const [note, setNote] = useState('')
   const [moves, setMoves] = useState({}) // gcs -> { from, to, qty }
-  const [uses, setUses] = useState({}) // gcs -> { from, owner, qty }
+  const [uses, setUses] = useState({}) // gcs -> { from, entity, qty }
+  const [useTransfer, setUseTransfer] = useState(null) // gcs id while the "transfer the missing units first" prompt is open
   const [busy, setBusy] = useState(null)
 
   function flash(msg, ok) {
@@ -167,31 +171,52 @@ function PhysicalLocationTab({
   }
 
   // ---- Record Part Use ----
+  // A use is charged to the entity it is FOR ("Used for"), and that entity has to own the units. If it doesn't,
+  // the row offers to transfer the missing units to it first (Stock Transfer, which also writes the PO between
+  // the entities), so a site only ever uses parts it owns.
   function usageRow(item) {
     const from = occupied(item)
     const u = uses[item.gcs_id] || {}
     const fromKey = u.from && from.includes(u.from) ? u.from : from.length === 1 ? from[0] : ''
     const fromLoc = fromKey ? parseLocKey(fromKey) : null
-    let owners = []
-    if (fromLoc && fromLoc.location !== 'site') {
-      owners = projects.filter((p) => offSiteUnits(item, p.id) > 0)
+    // from an entity's own shelf the use defaults to that entity; from Oshawa / Barn / Office / NRG it has to be chosen
+    const entityId = u.entity ? u.entity : fromLoc?.location === 'site' ? String(fromLoc.projectId) : ''
+    const entity = projects.find((p) => String(p.id) === String(entityId)) || null
+    const q = Number(u.qty) || 0
+    const usable = entity && fromKey ? usableAt(item, entity.id, fromKey) : 0
+    const short = entity && fromKey && q > 0 ? Math.max(0, q - usable) : 0
+    const shelfOf = fromLoc?.location === 'site' ? projects.find((p) => p.id === fromLoc.projectId) : null
+    // why the row can't be recorded yet, and (for a shared place) who could hand the missing units over
+    let problem = null
+    let senders = []
+    if (short > 0) {
+      if (shelfOf && entity.id !== shelfOf.id) {
+        problem = `Units on ${shortProjectName(shelfOf.name)}'s on-site shelf can only be used for ${shortProjectName(shelfOf.name)}. Move them to Oshawa first with Update Location, or choose ${shortProjectName(shelfOf.name)}.`
+      } else if (shelfOf) {
+        problem = `${shortProjectName(entity.name)} owns only ${usable} of the units on its shelf.`
+      } else {
+        senders = projects.filter((p) => p.id !== entity.id).map((p) => ({ project: p, avail: usableAt(item, p.id, fromKey) })).filter((s) => s.avail > 0)
+        if (senders.reduce((sum, s) => sum + s.avail, 0) < short) {
+          problem = `${shortProjectName(entity.name)} can use ${usable} from ${label(fromKey)}, and no other entity has enough there to hand over the other ${short}.`
+        }
+      }
     }
-    const owner = fromLoc?.location === 'site' ? fromLoc.projectId : u.owner && owners.some((o) => String(o.id) === String(u.owner)) ? u.owner : owners.length === 1 ? owners[0].id : ''
-    return { from, fromKey, fromLoc, owners, owner, qty: u.qty ?? '' }
+    return { from, fromKey, fromLoc, entity, entityId, qty: u.qty ?? '', q, usable, short, problem, senders, ok: Boolean(entity && fromKey && q > 0 && short === 0) }
   }
   function setUse(gcs, patch) {
     setUses((prev) => ({ ...prev, [gcs]: { ...(prev[gcs] || {}), ...patch } }))
   }
   async function doUse(item) {
-    const { fromLoc, owner, qty } = usageRow(item)
+    const { fromLoc, entity, qty, ok } = usageRow(item)
     const q = Number(qty)
     if (!note.trim()) return flash('A reason is required before saving.', false)
     if (!fromLoc) return flash('Choose where the units were used from.', false)
-    if (!owner) return flash('Choose whose count this comes from.', false)
+    if (!entity) return flash('Choose which entity the part was used for.', false)
     if (!q || q <= 0) return flash('Enter a quantity greater than zero.', false)
+    if (!ok) return flash(`${shortProjectName(entity.name)} doesn't own enough of these to use here. Transfer the missing units to it first.`, false)
     setBusy(item.gcs_id)
     const { error } = await supabase.rpc('fn_record_use', {
-      p_part: item.gcs_id, p_location: fromLoc.location, p_owner: Number(owner), p_qty: q, p_note: note.trim(),
+      p_part: item.gcs_id, p_location: fromLoc.location, p_owner: entity.id, p_qty: q, p_note: note.trim(),
     })
     setBusy(null)
     if (error) {
@@ -201,6 +226,44 @@ function PhysicalLocationTab({
     setUses((prev) => ({ ...prev, [item.gcs_id]: {} }))
     flash('Part use recorded.', true)
     await reloadStock()
+  }
+  // The "transfer the missing units first" prompt: one Stock Transfer per sending entity, Oshawa -> Oshawa (the
+  // units stay where they are; only the owner changes), after adding the part to the receiver's Required Inventory
+  // if it didn't use it. Stops at the first refusal and says what had already been done.
+  async function doUseTransfer(item, row, sends) {
+    const toId = row.entity.id
+    const placeLoc = row.fromLoc.location
+    setBusy(item.gcs_id)
+    const done = []
+    let failure = null
+    if (!item.perProject[toId]) {
+      const err = await addToRequiredInventory(toId, item.gcs_id)
+      if (err) failure = `Could not add the part to ${shortProjectName(row.entity.name)}'s Required Inventory: ${err.message}`
+    }
+    for (const s of sends) {
+      if (failure) break
+      const { data: journalId, error } = await supabase.rpc('fn_stock_transfer', {
+        p_part: item.gcs_id, p_from: s.from, p_to: toId, p_qty: s.qty, p_note: note.trim(), p_from_loc: placeLoc, p_to_loc: placeLoc,
+      })
+      if (error) {
+        console.error(error)
+        failure = rpcErrorText(error, 'Could not record the transfer.')
+        break
+      }
+      let poNumber = null
+      if (journalId) {
+        const { data: entry } = await supabase.from('inventory_journal').select('note').eq('id', journalId).maybeSingle()
+        poNumber = entry?.note?.match(/PO-[0-9A-Za-z-]+/)?.[0] ?? null
+      }
+      done.push(`${s.qty} from ${shortProjectName(projects.find((p) => p.id === s.from)?.name || '')}${poNumber ? ` (${poNumber})` : ''}`)
+    }
+    setBusy(null)
+    setUseTransfer(null)
+    const doneText = done.length ? `Transferred ${done.join(', ')} to ${shortProjectName(row.entity.name)}.` : ''
+    if (failure) flash(`${doneText ? doneText + ' Then stopped: ' : ''}${failure}`, false)
+    else flash(`${doneText} You can record the use now.`, true)
+    await reloadStock()
+    if (done.length) reloadPurchaseRequests?.()
   }
 
   // ---- export ----
@@ -251,7 +314,7 @@ function PhysicalLocationTab({
         </div>
         {mode && (
           <div className="edit-toolbar" style={{ marginTop: 8 }}>
-            <input type="text" placeholder={mode === 'move' ? 'Reason for this move (required)' : 'Reason for this use (required)'} value={note} onChange={(e) => setNote(e.target.value)} />
+            <input type="text" placeholder={mode === 'move' ? 'Reason for this move (required)' : 'Reason for this use: say where it was used, site or ticket (required)'} value={note} onChange={(e) => setNote(e.target.value)} />
             <button className="btn-secondary" onClick={() => startMode(mode)}>Done</button>
           </div>
         )}
@@ -295,7 +358,7 @@ function PhysicalLocationTab({
             )}
             {mode === 'use' && (
               <p className="sub" style={{ margin: 0 }}>
-                Take units out where they were used. On an entity&apos;s on-site shelf, the count that goes down is that entity&apos;s own. From Oshawa, the Barn or the Office, choose whose count it comes from.
+                Take units out where they were used. Choose the entity the part was used for: its own count goes down, and a site only uses parts it owns. If that entity doesn&apos;t own enough, the row offers to transfer the missing units to it first (which also creates the PO between the entities); record the use once that is done.
               </p>
             )}
           </div>
@@ -324,7 +387,7 @@ function PhysicalLocationTab({
                     ))}
                     <th className="center-cell total-col">Total</th>
                     {mode === 'move' && (<><th className="center-cell">From</th><th className="center-cell">To</th><th className="center-cell">Qty</th><th className="center-cell"></th></>)}
-                    {mode === 'use' && (<><th className="center-cell">Used from</th><th className="center-cell">Whose count</th><th className="center-cell">Qty</th><th className="center-cell"></th></>)}
+                    {mode === 'use' && (<><th className="center-cell">Used from</th><th className="center-cell">Used for</th><th className="center-cell">Qty</th><th className="center-cell"></th></>)}
                   </tr>
                   <tr className="filter-row">
                     <th className="row-head">
@@ -350,7 +413,8 @@ function PhysicalLocationTab({
                       const mv = mode === 'move' ? moveState(item) : null
                       const us = mode === 'use' ? usageRow(item) : null
                       return (
-                        <tr key={item.gcs_id} id={`loc-row-${item.gcs_id}`}
+                        <Fragment key={item.gcs_id}>
+                        <tr id={`loc-row-${item.gcs_id}`}
                           className={[clickable ? 'row-link' : '', focusGcsId === item.gcs_id ? 'row-focus' : ''].filter(Boolean).join(' ') || undefined}
                           onClick={clickable ? () => onShowOwnership?.(item.gcs_id) : undefined}
                           onKeyDown={clickable ? (e) => { if (e.key === 'Enter') onShowOwnership?.(item.gcs_id) } : undefined}
@@ -400,33 +464,53 @@ function PhysicalLocationTab({
                           {mode === 'use' && (
                             <>
                               <td className="center-cell">
-                                <select value={us.fromKey} onChange={(e) => setUse(item.gcs_id, { from: e.target.value, owner: '' })}>
+                                <select value={us.fromKey} onChange={(e) => setUse(item.gcs_id, { from: e.target.value, entity: '' })}>
                                   <option value="">{us.from.length ? 'Choose…' : 'No units'}</option>
                                   {us.from.map((k) => <option value={k} key={k}>{label(k)} ({qtyAt(item, k)})</option>)}
                                 </select>
                               </td>
                               <td className="center-cell">
-                                {us.fromLoc?.location === 'site' ? (
-                                  <span className="sub" style={{ margin: 0 }}>{shortProjectName(projects.find((p) => p.id === us.fromLoc.projectId)?.name || '')}</span>
-                                ) : us.fromLoc ? (
-                                  <select value={us.owner} onChange={(e) => setUse(item.gcs_id, { owner: e.target.value })}>
-                                    <option value="">{us.owners.length ? 'Choose…' : 'No owner has units here'}</option>
-                                    {us.owners.map((p) => <option value={p.id} key={p.id}>{shortProjectName(p.name)} ({offSiteUnits(item, p.id)})</option>)}
-                                  </select>
-                                ) : '—'}
+                                <select value={us.entityId} disabled={!us.fromKey} onChange={(e) => setUse(item.gcs_id, { entity: e.target.value })}>
+                                  <option value="">Choose…</option>
+                                  {projects.map((p) => <option value={p.id} key={p.id}>{shortProjectName(p.name)} (owns {ownedBy(item, p.id)})</option>)}
+                                </select>
                               </td>
                               <td className="center-cell">
                                 <input type="number" min="0" value={us.qty} onChange={(e) => setUse(item.gcs_id, { qty: e.target.value })} />
                               </td>
                               <td className="center-cell">
                                 <button className="btn-secondary" style={{ whiteSpace: 'nowrap' }} onClick={() => doUse(item)}
-                                  disabled={busy === item.gcs_id || !note.trim() || !us.fromKey || !us.owner || !us.qty}>
+                                  title={us.short > 0 ? `${shortProjectName(us.entity.name)} doesn't own enough of these here yet` : undefined}
+                                  disabled={busy === item.gcs_id || !note.trim() || !us.ok}>
                                   {busy === item.gcs_id ? 'Saving…' : 'Record Use'}
                                 </button>
                               </td>
                             </>
                           )}
                         </tr>
+                        {us && us.short > 0 && (
+                          <tr>
+                            <td></td>
+                            <td colSpan={baseCols - 1 + extraCols} style={{ background: '#fff8e1' }}>
+                              {us.problem ? (
+                                <span>{us.problem}</span>
+                              ) : (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                                  <button className="btn-secondary" style={{ whiteSpace: 'nowrap' }} onClick={() => setUseTransfer(item.gcs_id)}
+                                    disabled={busy === item.gcs_id || !note.trim()}
+                                    title={!note.trim() ? 'Enter the reason for this use at the top first; the transfer uses it' : undefined}>
+                                    Transfer {us.short} to {shortProjectName(us.entity.name)}…
+                                  </button>
+                                  <span>
+                                    {shortProjectName(us.entity.name)} owns {us.usable} of part {item.gcs_id} that can be used from {label(us.fromKey)}, so {us.short} more {us.short === 1 ? 'has' : 'have'} to be
+                                    transferred to it before this use can be recorded.
+                                  </span>
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        )}
+                        </Fragment>
                       )
                     })
                   )}
@@ -436,6 +520,17 @@ function PhysicalLocationTab({
           )}
         </div>
       )}
+
+      {mode === 'use' && useTransfer !== null && (() => {
+        const item = stockItems.find((i) => i.gcs_id === useTransfer)
+        const row = item ? usageRow(item) : null
+        if (!row || !row.entity || row.short <= 0 || row.problem) return null
+        return (
+          <UseTransferDialog item={item} part={item.part} toProject={row.entity} placeLabel={label(row.fromKey)} need={row.short}
+            senders={row.senders} receiverUsesPart={Boolean(item.perProject[row.entity.id])} busy={busy === item.gcs_id}
+            onConfirm={(sends) => doUseTransfer(item, row, sends)} onCancel={() => setUseTransfer(null)} />
+        )
+      })()}
     </>
   )
 }

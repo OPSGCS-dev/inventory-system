@@ -93,6 +93,7 @@ import {
   formatDateTime,
   formatDate,
   formatAmount,
+  descriptionOneLine,
 } from '../utils'
 import { vendorAddressLines, vendorLegalName } from '../vendorFields'
 import InvoicesPanel from './InvoicesPanel'
@@ -2692,7 +2693,26 @@ function PurchaseOrdersTab({
                     return (
                       <tr key={line._tempId}>
                         <td className={needsAnswer ? 'field-invalid' : ''}>
-                          {line.line_type === 'part' ? (
+                          {line.line_type === 'part' && mode === 'transfer' ? (
+                            <>
+                              <strong>
+                                {(() => {
+                                  const p = parts.find((x) => x.gcs_id === line.part_gcs_id)
+                                  return p ? `${p.gcs_id} — ${p.gcs_part_id}${p.description ? ` — ${descriptionOneLine(p.description)}` : ''}` : `Part ${line.part_gcs_id}`
+                                })()}
+                              </strong>
+                              <p className="sub" style={{ margin: '4px 0 0' }}>
+                                Stock transfer — the stock already moved when the transfer was saved, so this line never changes inventory counts. Quantity and price here only change the PO.
+                              </p>
+                              <input
+                                type="text"
+                                placeholder="Note (optional)"
+                                value={line.description}
+                                onChange={(e) => updatePoDraftLineField(i, 'description', e.target.value)}
+                                style={{ marginTop: 4 }}
+                              />
+                            </>
+                          ) : line.line_type === 'part' ? (
                             <>
                               <select
                                 className="part-picker-select"
@@ -2820,7 +2840,16 @@ function PurchaseOrdersTab({
           </div>
 
           <div className="edit-toolbar" style={{ marginTop: 12 }}>
-            <button className="btn-secondary" onClick={() => handleAddPurchaseRequestLine('part')}>
+            <button
+              className="btn-secondary"
+              onClick={() => handleAddPurchaseRequestLine('part')}
+              disabled={poDraftLines.some((l) => l.inventory_mode === 'transfer')}
+              title={
+                poDraftLines.some((l) => l.inventory_mode === 'transfer')
+                  ? 'A stock transfer PO is only for the transferred part. Delete that line first to order something else.'
+                  : undefined
+              }
+            >
               + Add Part
             </button>
             <button className="btn-secondary" onClick={() => handleAddPurchaseRequestLine('service')}>

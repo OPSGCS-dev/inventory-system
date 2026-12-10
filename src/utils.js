@@ -463,9 +463,13 @@ export const INVENTORY_MODE_TO_ACTION = {
   spare: 'spare',
   used: 'used_immediately',
   consumable: 'consumable',
+  // Written only by a Stock Transfer; the form never offers it as a choice, it just keeps it
+  // (so editing the PO can't turn it into a spare that receiving would count a second time).
+  transfer: 'transfer',
 }
 
 export const INVENTORY_ACTION_TO_MODE = {
+  transfer: 'transfer',
   spare: 'spare',
   add_existing: 'spare', // older "list part not on the entity's list" -- still a part to count
   used_immediately: 'used',
@@ -508,7 +512,7 @@ export function partLineIsComplete(line) {
   if (line.inventory_mode === 'consumable') {
     return Boolean((line.description || '').trim()) && !consumableOverCap(line)
   }
-  if (line.inventory_mode === 'spare' || line.inventory_mode === 'used') return Boolean(line.part_gcs_id)
+  if (['spare', 'used', 'transfer'].includes(line.inventory_mode)) return Boolean(line.part_gcs_id)
   return false
 }
 

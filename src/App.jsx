@@ -2494,6 +2494,9 @@ function App() {
     setPoDraftLines((prev) =>
       prev.map((l, i) => {
         if (i !== index) return l
+        // A stock transfer line is fixed: the stock already moved, so its part and how it is
+        // handled can't be changed (quantity, price and note still can).
+        if (l.inventory_mode === 'transfer' && ['inventory_mode', 'part_gcs_id'].includes(field)) return l
         const updated = { ...l, [field]: value }
         // A consumable is free text: it isn't linked to a master-list part.
         if (field === 'inventory_mode' && value === 'consumable') updated.part_gcs_id = null

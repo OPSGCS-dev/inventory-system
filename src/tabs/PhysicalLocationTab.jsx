@@ -230,7 +230,10 @@ function PhysicalLocationTab({
     // missing ones and the units stay where they are.
     const name = entity ? shortProjectName(entity.name) : ''
     let plan = null
-    if (short > 0) {
+    if (entity && fromKey && q > qtyAt(item, fromKey)) {
+      // asking for more than the place holds: transfer nothing, or the transfers would go through and the use then fail
+      plan = { problem: `Only ${qtyAt(item, fromKey)} in ${label(fromKey)}.` }
+    } else if (short > 0) {
       if (shelfOf && entity.id !== shelfOf.id) {
         const avail = usableAt(item, shelfOf.id, fromKey)
         const toShelf = hasSiteStock(entity)

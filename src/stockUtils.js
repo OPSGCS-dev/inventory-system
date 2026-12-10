@@ -3,6 +3,7 @@
 // A "location key" names one physical place: 'storage' (shown as Oshawa), 'barn', 'office', 'nrg', or 'site:<entity id>'
 // (the entity's own on-site shelf). It's what the location dropdowns hold.
 import { shortProjectName } from './utils'
+import { supabase } from './supabaseClient'
 
 // PostgREST returns at most 1,000 rows per request, silently. Read a table in pages so a
 // list that grows past that is never cut off. `build` makes a fresh query each call;
@@ -67,6 +68,23 @@ export const ownedBy = (item, projectId) => item?.perProject?.[projectId]?.onHan
 export const offSiteUnits = (item, projectId) => Math.max(0, ownedBy(item, projectId) - (item?.loc?.site?.[projectId] || 0))
 
 export const totalOwned = (item) => Object.values(item?.perProject || {}).reduce((s, p) => s + (p.onHand || 0), 0)
+
+// How many units an entity can actually use / hand over from one place, by the same rule the database applies:
+// from its own on-site shelf, what it owns there; from Oshawa, the Barn, the Office or NRG, what it owns that is not
+// on its own site, and no more than the place holds. (The database can't tell which shared place an entity's
+// off-site units are in, so this is the same check it makes.) Another entity's on-site shelf is never usable.
+export function usableAt(item, projectId, key) {
+  const { location, projectId: shelfOf } = parseLocKey(key)
+  if (location === 'site') return shelfOf === projectId ? Math.min(ownedBy(item, projectId), qtyAt(item, key)) : 0
+  return Math.min(offSiteUnits(item, projectId), qtyAt(item, key))
+}
+
+// Make an entity "use" a part by adding it to its Required Inventory (no target stock), which the stock functions
+// insist on before they give it units. Returns an error, or null (already there counts as done).
+export async function addToRequiredInventory(projectId, gcsId) {
+  const { error } = await supabase.from('project_parts').insert({ project_id: projectId, part_gcs_id: gcsId })
+  return error && error.code !== '23505' ? error : null
+}
 
 // Every place, in display order: Oshawa, Barn, Office, NRG, then the site of each entity that has one.
 export function allLocationKeys(projects) {

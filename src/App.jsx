@@ -6089,6 +6089,7 @@ function App() {
           stockLoading={stockLoading}
           loadError={stockStatus && !stockStatus.ok ? stockStatus.msg : null}
           reloadStock={loadStock}
+          reloadPurchaseRequests={loadPurchaseRequests}
           focusGcsId={focusPart?.tab === 'location' ? focusPart.gcsId : null}
           onFocusDone={() => setFocusPart(null)}
           incomingByKey={incomingByKey}

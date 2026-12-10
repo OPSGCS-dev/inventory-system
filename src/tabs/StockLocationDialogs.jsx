@@ -77,12 +77,13 @@ export function ReceiveLocationDialog({ request, project, parts, busy, onConfirm
   )
 }
 
-// Record Part Use found the entity it is charged to short of units: hand over the missing ones from other entities
-// that hold units in the same shared place (Stock Transfer, Oshawa -> Oshawa, so nothing moves physically), then
-// the use can be recorded. senders: [{ project, avail }]; onConfirm gets [{ from: entity id, qty }].
+// Record Part Use / Update Location found that the entity the units are for doesn't own them: hand them over first
+// with a Stock Transfer (one per sending entity, each with its PO). Either from a shared place to the same place
+// (fromLabel === toLabel: nothing moves, only the owner changes) or from one entity's on-site shelf to another's
+// (the owner and the place change together). senders: [{ project, avail }]; onConfirm gets [{ from: entity id, qty }].
 // Which entity sends is a money question (each transfer is a PO from the sender to the receiver), so the boxes
-// start empty unless only one entity can cover it.
-export function UseTransferDialog({ item, part, toProject, placeLabel, need, senders, receiverUsesPart, busy, onConfirm, onCancel }) {
+// start empty unless only one entity can cover it. extra: an optional extra sentence.
+export function UseTransferDialog({ item, part, toProject, fromLabel, toLabel, title, extra, need, senders, receiverUsesPart, busy, onConfirm, onCancel }) {
   const [qty, setQty] = useState(() => {
     const only = senders.length === 1 && senders[0].avail >= need ? senders[0] : null
     return only ? { [only.project.id]: String(need) } : {}
@@ -94,11 +95,15 @@ export function UseTransferDialog({ item, part, toProject, placeLabel, need, sen
   const toName = shortProjectName(toProject.name)
 
   return (
-    <Shell title={`Transfer ${need} to ${toName} first`} onCancel={busy ? () => {} : onCancel} wide>
+    <Shell title={title || `Transfer ${need} to ${toName} first`} onCancel={busy ? () => {} : onCancel} wide>
       <p className="sub" style={{ margin: '0 0 8px' }}>
-        <strong>{item.gcs_id}</strong> {part?.description ? `— ${String(part.description).split('\n')[0]}` : ''}. {toName} needs {need} more than it owns
-        that can be used from {placeLabel}. Take them from the entities below; the units stay in {placeLabel}, only the owner changes.
+        <strong>{item.gcs_id}</strong> {part?.description ? `— ${String(part.description).split('\n')[0]}` : ''}. {toName} has to own {need === 1 ? 'this unit' : `these ${need} units`} first.
+        Take {need === 1 ? 'it' : 'them'} from the entities below.{' '}
+        {fromLabel === toLabel
+          ? `The units stay in ${fromLabel}; only the owner changes.`
+          : `The units go from ${fromLabel} to ${toLabel}; the owner and the place change together.`}{' '}
         Each transfer also creates a PO from the sending entity to {toName}, which then goes through approval by hand.
+        {extra ? ` ${extra}` : ''}
       </p>
       {!receiverUsesPart && (
         <p className="sub" style={{ margin: '0 0 8px', color: 'var(--warn)' }}>

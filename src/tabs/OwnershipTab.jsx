@@ -539,8 +539,8 @@ function OwnershipTab({
 
       {(view === 'parts' || editMode) && (
         <div className="card">
-          <div className="card-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          <div className="card-header" style={{ flexWrap: 'wrap', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
               <h2>
                 {editMode ? 'Update Count' : transferMode ? 'Stock Transfer' : 'Ownership'}{' '}
                 {stockLoading ? '' : `(${editMode ? visibleDraft.length : visibleItems.length})`}

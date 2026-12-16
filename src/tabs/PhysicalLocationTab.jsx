@@ -382,7 +382,7 @@ function PhysicalLocationTab({
 
       {view === 'places' && (
         <div className="card">
-          <div className="card-header">
+          <div className="card-header" style={{ flexWrap: 'wrap', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
               <h2>
                 {mode === 'move' ? 'Update Location' : mode === 'use' ? 'Record Part Use' : 'Physical Location'} {stockLoading ? '' : `(${items.length})`}

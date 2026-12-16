@@ -489,6 +489,12 @@ end if;
 if to_regclass('public.stock_location_pre_recount') is null then
   create table public.stock_location_pre_recount as table public.stock_location;
 end if;
+-- A table made with "create table as" has RLS off, which would expose these copies through the API.
+-- Lock them: RLS on with no policy, and no grants for the API roles (the SQL editor can still read them).
+alter table public.stock_on_hand_pre_recount enable row level security;
+alter table public.stock_location_pre_recount enable row level security;
+revoke all on table public.stock_on_hand_pre_recount from anon, authenticated;
+revoke all on table public.stock_location_pre_recount from anon, authenticated;
 
 -- 3. History entry, then the changes
 insert into public.inventory_journal (entry_type, note)

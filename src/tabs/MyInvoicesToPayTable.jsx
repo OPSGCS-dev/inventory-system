@@ -47,10 +47,17 @@ function MyInvoicesToPayTable({ invoicesToPay, toggleExpandedPo, handlePayInvoic
     return String(invoice.payment_batch_id) === activeFilter
   })
   const range = useDateRange(inFilter, approvedAt)
+  // Budget Type (Regular O&M, Repower ...) sits after Entity once budget types exist; it is filterable like the others.
+  const hasBudgetTypes = !!programName
+  const baseColumns = useMemo(
+    () => (hasBudgetTypes ? [...COLUMNS.slice(0, 4), { key: 'program', label: 'Budget Type', values: ({ request }) => programName(request.program_id) }, ...COLUMNS.slice(4)] : COLUMNS),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- programName is rebuilt each render; only whether it exists matters
+    [hasBudgetTypes]
+  )
   const columns = useMemo(
-    () => (showBatches ? [...COLUMNS, { key: 'batch', label: 'Batch', values: ({ invoice }) => (byId.get(invoice.payment_batch_id) ? paymentBatchLabel(byId.get(invoice.payment_batch_id).batch) : '') }] : COLUMNS),
+    () => (showBatches ? [...baseColumns, { key: 'batch', label: 'Batch', values: ({ invoice }) => (byId.get(invoice.payment_batch_id) ? paymentBatchLabel(byId.get(invoice.payment_batch_id).batch) : '') }] : baseColumns),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- byId is rebuilt from paymentBatchSummaries each render
-    [showBatches, paymentBatchSummaries]
+    [showBatches, paymentBatchSummaries, baseColumns]
   )
   const filters = useColumnFilters(range.listed, columns)
   const listed = filters.filtered
@@ -69,6 +76,7 @@ function MyInvoicesToPayTable({ invoicesToPay, toggleExpandedPo, handlePayInvoic
       ...(programName ? { 'Budget Type': programName(request.program_id) } : {}),
       Entity: request.projects?.name || '',
       'Budget category': request.budget_categories?.name || '',
+      'PO description': request.description || '',
       'Invoice #': invoice.invoice_number || '',
       Amount: Number(invoice.amount || 0),
       Currency: request.currency || 'CAD',
@@ -151,6 +159,7 @@ function MyInvoicesToPayTable({ invoicesToPay, toggleExpandedPo, handlePayInvoic
               <col style={{ width: '9%' }} />
               <col style={{ width: '10%' }} />
               <col style={{ width: '11%' }} />
+              {hasBudgetTypes && <col style={{ width: '10%' }} />}
               <col style={{ width: '12%' }} />
               {showBatches && <col style={{ width: '13%' }} />}
               <col style={{ width: '12%' }} />
@@ -162,6 +171,7 @@ function MyInvoicesToPayTable({ invoicesToPay, toggleExpandedPo, handlePayInvoic
                 <FilterTh filters={filters} col="amount" className="center-cell">Amount</FilterTh>
                 <FilterTh filters={filters} col="po">PO #</FilterTh>
                 <FilterTh filters={filters} col="entity">Entity</FilterTh>
+                {hasBudgetTypes && <FilterTh filters={filters} col="program">Budget Type</FilterTh>}
                 <FilterTh filters={filters} col="vendor">Vendor</FilterTh>
                 {showBatches && (
                   <FilterTh filters={filters} col="batch">
@@ -182,6 +192,7 @@ function MyInvoicesToPayTable({ invoicesToPay, toggleExpandedPo, handlePayInvoic
                   <td className="center-cell">{formatMoney(invoice.amount)}</td>
                   <td>{request.po_number || `#${request.id}`}</td>
                   <td className="nowrap-cell">{request.projects?.name || '—'}</td>
+                  {hasBudgetTypes && <td>{programName(request.program_id) || '—'}</td>}
                   <td>{request.vendors?.name || '—'}</td>
                   {showBatches && <td>{batchOf(invoice) ? paymentBatchLabel(batchOf(invoice)) : '—'}</td>}
                   <td>

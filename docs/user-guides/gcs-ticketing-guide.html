@@ -130,7 +130,7 @@ details[open] summary { margin-bottom: 6px; }
   </table></div>
   <p class="small">Your role comes from the inventory system and is refreshed each time you sign in. Holding only Purchase Rec (no Ticketing) does <b>not</b> give you ticket access. Someone who needs both needs both roles.</p>
 
-  <div class="callout"><b class="lbl">The same words as inventory</b><p>The ticket system uses the same words as the inventory system. An <b>Entity</b> is the legal owner, an LP such as SunE Alfred LP. A <b>Site</b> is a sub-location of an entity, which today means only Firelight Solar's rooftops. A ticket is logged against an entity or, where the entity has sites, against one of its sites. (<b>Project</b> in inventory is the top layer, Regular O&amp;M or Repower; tickets do not use it.) A <b>Location</b> here is something different: an area inside an entity or site where equipment sits, such as an inverter house. When you create a purchase request from a ticket, the ticket's Entity and Site carry over to the PO.</p></div>
+  <div class="callout"><b class="lbl">The same words as inventory</b><p>The ticket system uses the same words as the inventory system. An <b>Entity</b> is the legal owner, an LP such as SunE Alfred LP. A <b>Site</b> is a sub-location of an entity, which today means only Firelight Solar's rooftops. A ticket is logged against an entity or, where the entity has sites, against one of its sites. (<b>Budget Type</b> in inventory is the top layer, such as Ground Mount, Rooftop or Repower; tickets do not use it.) A <b>Location</b> here is something different: an area inside an entity or site where equipment sits, such as an inverter house. When you create a purchase request from a ticket, the ticket's Entity and Site carry over to the PO.</p></div>
 
   <h3>The shape of a ticket</h3>
   <p><span class="status-pill s-req">Open</span> → <span class="status-pill s-prog">In progress</span> → <span class="status-pill s-paid">Resolved</span> → <span class="status-pill s-draft">Closed</span> (and <span class="status-pill s-draft">On hold</span> when waiting). Any employee or admin can move a ticket from any status to any other. There are no required steps and no approval.</p>
@@ -161,15 +161,25 @@ details[open] summary { margin-bottom: 6px; }
 <section id="find">
   <h2><span class="num">2</span> Finding tickets</h2>
   <div class="stage-meta"><span><span class="role r-tick">Employee</span> <span class="role r-admin">Admin</span></span><span><span class="role r-vend">Vendor</span> sees "My tickets"</span></div>
-  <p>The top bar has <span class="btn">All tickets</span>, <span class="btn">Assigned to me</span>, <span class="btn">New ticket</span> and <span class="btn">Entities</span> (admins also get <span class="btn">Equipment catalog</span> and <span class="btn">Manage users</span>).</p>
+  <p>The top bar has <span class="btn">All tickets</span>, <span class="btn">Assigned to me</span>, <span class="btn">Review list</span> (employees and admins; see below), <span class="btn">New ticket</span> and <span class="btn">Entities</span> (admins also get <span class="btn">Equipment catalog</span> and <span class="btn">Manage users</span>).</p>
   <ul>
-    <li><b>Search box</b> ("Ticket # or title"): type a ticket number as <code>TK-06-26-001</code>, <code>06-26-001</code>, <code>42</code> or <code>TK-00042</code>, or any word from the title. It does not search descriptions, vendors or entity or site names.</li>
-    <li><b>Entity / Site</b> and <b>Status</b> dropdowns (the first says <i>All entities</i>), then <span class="btn">Filter</span>; <span class="btn">Clear filters</span> resets.</li>
-    <li>Columns: #, Title, Entity / Site (the entity, with its site underneath where there is one), Vendor, Status, Notes, Assigned to, Opened. Newest first. A purple <b>Planned</b> chip marks planned work. A <b>blue dot</b> means a ticket was assigned to you and you have not acknowledged it yet; on <span class="btn">Assigned to me</span> those float to the top.</li>
-    <li>There is no export, sorting or paging.</li>
+    <li><b>Search box</b> (above the table): the list narrows as you type, and every word you type must appear somewhere in the ticket's row: its number (all or part, such as <code>06-26-001</code>), title, site, entity, vendor, status, note, who it is assigned to, or the opened date. It does not search the long description.</li>
+    <li><b>Column filters.</b> The <b>Site</b>, <b>Entity</b>, <b>Vendor</b>, <b>Status</b>, <b>Assigned to</b> and <b>Opened (month)</b> headings each have a ▾ button that opens a tick-list: tick the values you want to see. They work together with the search box. <span class="btn">Clear search and filters</span> resets everything, and the count above the table (for example "12 of 5,030 tickets") shows what is left.</li>
+    <li>Columns: #, Title, Site, Entity, Vendor, Status, Notes, Assigned to, Opened. A ticket on an entity with no sites shows a dash under Site. Newest first. A purple <b>Planned</b> chip marks planned work. A <b>blue dot</b> means a ticket was assigned to you and you have not acknowledged it yet; on <span class="btn">Assigned to me</span> those float to the top.</li>
+    <li>The list shows 100 tickets at a time, with <span class="btn">← Previous</span> and <span class="btn">Next →</span> under the table. There is no export or column sorting.</li>
   </ul>
   <div class="rolebox r-tick"><div class="who"><span class="role r-tick">Employee</span><br><span class="role r-admin">Admin</span></div><div>
     <p><b>Quick edit in the list.</b> The Status pill in each row is a dropdown, and the <i>Quick note…</i> box in the Notes column takes a one-line current-status note. Neither saves until you press that row's <span class="btn">Save</span>. Saving writes an entry to the ticket's activity log. If a save fails the list does not tell you, so reopen the ticket to check.</p>
+  </div></div>
+  <h3>The review list</h3>
+  <div class="rolebox r-tick"><div class="who"><span class="role r-tick">Employee</span><br><span class="role r-admin">Admin</span></div><div>
+    <p>A shared list of tickets to go over in the daily meeting. It is the same list for everyone on the team, not a personal one.</p>
+    <ul>
+      <li>Click the <b>☆</b> at the left of a ticket in the list (or <span class="btn">☆ Add to review list</span> beside the status on the ticket's page) to put it on the list. It turns to <b>★</b>; click again to take it off.</li>
+      <li><span class="btn">Review list</span> in the top bar (with the number of tickets on it) shows only those tickets, with the same search, filters, status pills and quick notes. An extra <b>On list since</b> column says when and by whom each was added.</li>
+      <li><span class="btn">Clear review list</span> (on that screen, after a confirmation) takes every ticket off at once, ready for the next meeting.</li>
+    </ul>
+    <p class="small">Vendors do not see the stars or the review list.</p>
   </div></div>
 </section>
 
@@ -191,6 +201,7 @@ details[open] summary { margin-bottom: 6px; }
       <tr><td class="field">Vendor quote #</td><td>No</td><td>Free text. It carries into the purchase request.</td></tr>
       <tr><td class="field">PO #</td><td>No</td><td>Free text only. Linking a PO does <b>not</b> fill this in or change it.</td></tr>
       <tr><td class="field">Invoice # and Invoice amount</td><td>No</td><td>Free text and a number (shown as $x.xx).</td></tr>
+      <tr><td class="field">Estimated production loss (kWh)</td><td>No</td><td>A number, for the energy the issue is expected to cost. It shows on the ticket page and can be updated later.</td></tr>
       <tr><td class="field">Purchase order (PDF) and Photo of the issue</td><td>No</td><td>One PDF and one picture can be attached right away. More can be added later.</td></tr>
     </tbody>
   </table></div>
@@ -203,7 +214,7 @@ details[open] summary { margin-bottom: 6px; }
   <div class="stage-meta"><span><span class="role r-tick">Employee</span> <span class="role r-admin">Admin</span> work it</span><span><span class="role r-vend">Vendor</span> reads it</span></div>
   <p>Open a ticket by clicking its row. From top to bottom the page shows:</p>
   <ul>
-    <li><b>Header:</b> the ticket number, title and status pill; "Opened by … on …" and who it is assigned to; the vendor, quote #, PO #, invoice number and amount, and dates.</li>
+    <li><b>Header:</b> the ticket number, title and status pill; "Opened by … on …" and who it is assigned to; the vendor, quote #, PO #, invoice number and amount, the estimated production loss (when one was entered), and dates. Employees and admins also see the <span class="btn">☆ Add to review list</span> button, <span class="btn">Create Purchase Rec ↗</span> and <span class="btn">Dispatch Vendor</span> here.</li>
     <li><b>Acknowledge banner</b> (if it is assigned to you and you have not yet): press <span class="btn">Acknowledge</span>. Re-assigning a ticket resets it.</li>
     <li><b>Entity</b> card (<b>Entity / Site</b> when the ticket is on a site) with its address and notes, and the <b>Description</b>.</li>
     <li><b>Equipment on site</b>: all the equipment at that entity or site, with the affected items in red. Search it, filter by location, or tick <i>Affected only</i>.</li>
@@ -214,7 +225,7 @@ details[open] summary { margin-bottom: 6px; }
   <div class="rolebox r-tick"><div class="who"><span class="role r-tick">Employee</span><br><span class="role r-admin">Admin</span></div><div>
     <h4>Update this ticket</h4>
     <ul>
-      <li>One form holds: Status, Status note, Assigned to, Vendor, Vendor quote #, PO #, Invoice #, Invoice amount, Planned or unplanned (and dates), Affected equipment, and <b>Add a note</b> ("What changed, what you found, next steps…"). Press <span class="btn">Save update</span>.</li>
+      <li>One form holds: Status, Status note, Assigned to, Vendor, Vendor quote #, PO #, Invoice #, Invoice amount, Estimated production loss (kWh), Planned or unplanned (and dates), Affected equipment, and <b>Add a note</b> ("What changed, what you found, next steps…"). Press <span class="btn">Save update</span>.</li>
       <li>Only fields you actually changed are logged, each as a bullet. A note on its own still creates an entry.</li>
       <li><b>Title, Description, Entity and Site cannot be edited.</b> If one is wrong, say so in a note, or delete the ticket and create a correct one.</li>
       <li>The Status dropdown next to the title (with its <i>Short current-status note</i>) saves with its own <span class="btn">Save</span> button.</li>
@@ -223,6 +234,20 @@ details[open] summary { margin-bottom: 6px; }
   </div></div>
   <div class="rolebox r-vend"><div class="who"><span class="role r-vend">Vendor</span></div><div>
     <p>You see only tickets where you are the Vendor ("My tickets"). You can read everything on them, including the whole activity log and the invoice fields, and download the files. You cannot create, edit, upload, link or delete anything.</p>
+  </div></div>
+  <h3>Ask a vendor to come out: Dispatch Vendor</h3>
+  <div class="rolebox r-tick"><div class="who"><span class="role r-tick">Employee</span><br><span class="role r-admin">Admin</span></div><div>
+    <p>Dispatch Vendor prepares an email asking a vendor to send someone out for the ticket. <b>Nothing is sent by the ticket system</b>: it gives you a draft to read, change and send from Outlook.</p>
+    <ol class="steps">
+      <li>On the ticket page press <span class="btn">Dispatch Vendor</span>.</li>
+      <li>Under <b>Send to</b>, pick the vendor. The list is the inventory system's approved, active vendors (each with its contact person), so a vendor does not need a logon. If the ticket's own vendor is in that list it is already chosen. Choose <i>(no recipient: I'll add it in Outlook)</i> to leave the address empty.</li>
+      <li>Press <span class="btn">Create Email Draft</span>. A file named like <code>Dispatch TK-06-26-001.eml</code> downloads. Open it: it opens in Outlook as a new message to the vendor's email address, ready to review and send.</li>
+    </ol>
+    <ul>
+      <li>The message greets the vendor's contact person by first name (or just "Hello," if none is on file) and gives the ticket number, entity, site, address, PO # and your quote # (where there are any), the problem (title and description), when the issue was first noticed, the current status note, the affected equipment with serial numbers, and the preferred timing for planned work. It asks who will be dispatched, when they can be on site, and for any quote, and to reference the ticket number on the quote and invoice.</li>
+      <li>It ends with <b>your email signature</b> from the inventory system (<i>My Email Signature</i> there). If you have none saved, the draft uses your name and email instead and the screen says so.</li>
+      <li>The ticket's activity log gets a line, "Vendor dispatch email drafted for …". That records that the draft was made, not that it was sent.</li>
+    </ul>
   </div></div>
 </section>
 
@@ -237,7 +262,7 @@ details[open] summary { margin-bottom: 6px; }
   </ul>
   <h3>Activity</h3>
   <ul>
-    <li>Every update becomes an entry: who, the date and time, and one bullet per change (status, status note, assignment, vendor, quote #, PO #, invoice, dates, equipment, files attached or removed, POs linked or unlinked), plus any note.</li>
+    <li>Every update becomes an entry: who, the date and time, and one bullet per change (status, status note, assignment, vendor, quote #, PO #, invoice, dates, equipment, estimated production loss, files attached or removed, POs linked or unlinked, a vendor dispatch email drafted), plus any note.</li>
     <li>It is oldest first, and visible to employees, admins and the ticket's vendor.</li>
     <li>It is <b>not tamper-proof</b>: an employee or admin can delete an entry (<i>"Delete this activity log entry?"</i>). Use notes to correct, rather than deleting. Creating a ticket is not a log entry; the header's "Opened by … on …" is the record. Deleting a ticket is not recorded.</li>
   </ul>
@@ -250,7 +275,7 @@ details[open] summary { margin-bottom: 6px; }
   <ol class="steps">
     <li>On the ticket, press <span class="btn">Create Purchase Rec ↗</span>. The inventory system opens in a new tab. You have to be signed in there, which is a separate login; the link waits for you.</li>
     <li>Inventory opens its Purchase Orders tab with a <b>New Purchase Request</b> already filled in: the <b>Entity</b> and, where the ticket is on one, the <b>Site</b> (taken from the ticket), the <b>Vendor</b> (matched by name, so it stays empty if there is no exact match), the <b>Vendor Quote #</b>, and a <b>Description</b> of <code>TK-06-26-001: title</code>.</li>
-    <li>Nothing else is filled in. The person with the <span class="role r-req">Purchase Rec</span> role chooses the Project and Budget Category, adds the lines and saves the draft, then carries on as in the Purchase Order guide.</li>
+    <li>Nothing else is filled in. The person with the <span class="role r-req">Purchase Rec</span> role chooses the Budget Type and Budget Category, adds the lines and saves the draft, then carries on as in the Purchase Order guide.</li>
     <li>A request made this way from an <b>existing</b> ticket is <b>linked automatically</b>, and a link shows on the ticket.</li>
   </ol>
   <div class="callout warn"><b class="lbl">If nothing opens</b><p>Without the Purchase Rec role in inventory you land on the Purchase Orders tab with no form. On the <b>New ticket</b> page the button is greyed until you pick an Entity, and a request started from there is <b>not linked</b> (the ticket does not exist yet). Link it afterwards.</p></div>
@@ -309,7 +334,7 @@ details[open] summary { margin-bottom: 6px; }
   </table></div>
 </section>
 
-<footer><span>The other guides: <a href="gcs-purchase-order-guide.html">Purchase Order Guide</a> · <a href="gcs-inventory-guide.html">Inventory Guide</a></span><span>Written from how the system works in November 2026. If a button or message differs from this guide, the screen is right: tell an admin.</span></footer>
+<footer><span>The other guides: <a href="gcs-purchase-order-guide.html">Purchase Order Guide</a> · <a href="gcs-inventory-guide.html">Inventory Guide</a></span><span>Written from how the system works in December 2026. If a button or message differs from this guide, the screen is right: tell an admin.</span></footer>
 </div>
 <script>window.addEventListener('beforeprint', function () { document.querySelectorAll('details').forEach(function (d) { d.open = true }) })</script>
 </body>

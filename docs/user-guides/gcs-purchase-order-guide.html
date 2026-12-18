@@ -145,6 +145,7 @@ details[open] summary { margin-bottom: 6px; }
     <span class="status-pill s-paid">Paid</span> →
     <span class="status-pill s-closed">Closed</span>
   </p>
+  <p class="small">A request is not a PO yet: it becomes a PO once it is approved, and gets its PO number when it is issued (step 5). That is why the approver's list is called <b>My Recs for Approval</b>.</p>
   <p class="small">Two more can happen at the side: <span class="status-pill s-bad">Rejected</span> (an approver sent it back) and <span class="status-pill s-bad">Voided</span> (cancelled by an admin, kept on file). <b>In Progress</b> means the PO is issued but the work is not all done and paid; <b>Paid</b> means the work is done and the payment status is Paid, but nobody has closed it yet.</p>
 
   <h3>Who does what: the roles</h3>
@@ -152,22 +153,23 @@ details[open] summary { margin-bottom: 6px; }
   <div class="tablewrap"><table>
     <thead><tr><th>Tag in this guide</th><th>Role name in the Users tab</th><th>What the role is for</th></tr></thead>
     <tbody>
-      <tr><td><span class="role r-req">Requisitioner</span></td><td>Purchase Rec</td><td>Raises purchase requests. <b>Whoever raised a PO stays its requisitioner</b>: they confirm the parts or work, review its invoices, and close it. Limited to your assigned entities.</td></tr>
+      <tr><td><span class="role r-req">Requisitioner</span></td><td>Purchase Rec</td><td>Raises purchase requests. <b>Whoever the request is for stays its requisitioner</b>: they confirm the parts or work, review its invoices, and close it. Limited to your assigned entities. A person with the extra <b>Rec for Others</b> tick box (set in the Users tab, and only together with Purchase Rec) can also prepare a request on someone else's behalf (step 2).</td></tr>
       <tr><td><span class="role r-appr">Approver</span></td><td>Purchase Rec Approval</td><td>Approves, holds or rejects submitted requests. Can be limited to entities.</td></tr>
-      <tr><td><span class="role r-issue">PO Issuer</span></td><td>PO Issue</td><td>Turns an approved request into a numbered PO and sends it to the vendor. Can be limited to entities.</td></tr>
+      <tr><td><span class="role r-issue">Purchaser</span></td><td>Purchaser</td><td>Turns an approved request into a numbered PO, sends it to the vendor, and stays responsible for the PO until the vendor has been contacted. Can email people a reminder of what is waiting on them (see the end of this guide). Can be limited to entities.</td></tr>
       <tr><td><span class="role r-vend">Vendor Approver</span></td><td>Vendor Approval</td><td>Approves or rejects new vendors people have asked for. Company-wide.</td></tr>
       <tr><td><span class="role r-match">Invoice Matching</span></td><td>Invoice Matching</td><td>Accounting's first step: adds invoices and matches each to a receipt. Can be limited to entities.</td></tr>
       <tr><td><span class="role r-sup">Payment Approval</span></td><td>Payment Approval</td><td>The supervisor who approves invoices for payment, in batches. Can be limited to entities.</td></tr>
       <tr><td><span class="role r-pay">Payment</span></td><td>Payment</td><td>Accounting's last step: pays outside the system, then confirms each invoice paid here. Can be limited to entities.</td></tr>
-      <tr><td><span class="role r-admin">Admin</span></td><td>Admin</td><td>Manages users, vendors, categories and settings. Admin does <b>not</b> automatically hold the roles above, but can stand in at a few steps (shown below) and is the only one who can void a PO.</td></tr>
+      <tr><td><span class="role r-admin">Admin</span></td><td>Admin</td><td>Manages users, vendors, categories and settings. Admin does <b>not</b> automatically hold the roles above, but can stand in at a few steps (shown below) and is the only one who can void or delete a PO.</td></tr>
       <tr><td><span class="role r-all">Vendor logon</span></td><td>(set up from the Vendors table)</td><td>A vendor's own login. It only sees the Purchase Orders tab and only that vendor's issued POs.</td></tr>
     </tbody>
   </table></div>
 
   <h3>Finding your way around the Purchase Orders tab</h3>
   <ul>
-    <li><b>All POs</b> is the full list. Use the status filter (it has <span class="field">Open (not closed)</span>), the entity filter, the From/To date boxes, and the ▾ on each column heading for Excel-style filters. The search box at the top right of the page finds a PO by number or text.</li>
-    <li>Buttons beside it show only the work waiting for <i>you</i>, depending on your roles: <span class="btn">My POs for Approval</span>, <span class="btn">My POs to Issue</span>, <span class="btn">Vendors to Approve</span>, <span class="btn">My Invoices to Review</span>, <span class="btn">My Invoices for Payment Approval</span>, <span class="btn">My Invoices to Pay</span>.</li>
+    <li><b>All POs</b> is the full list. Use the status filter (it has <span class="field">Open (not closed)</span>), the entity filter, the From/To date boxes, and the ▾ on each column heading for Excel-style filters. The <b>search box</b> at the left of the list header finds POs by words: type several and every word has to appear somewhere in the request (number, description, vendor, entity, site, budget category, requester, status, invoice numbers, part numbers). It works together with the filters. The list also shows the <span class="field">Budget Type</span> and the <span class="field">Amount</span> of each PO, and under the status a green <i>Vendor contacted</i> or amber <i>Not contacted</i> on an issued PO.</li>
+    <li><span class="btn">Export to Excel</span>, at the right of the list header, downloads exactly the rows you are looking at (after the search, dates, dropdowns and column filters, in the order shown) as a spreadsheet: date, budget type, entity, site, vendor, description, PO number, currency, subtotal, amount with tax, invoice numbers, budget category and payment status.</li>
+    <li>Buttons beside it show only the work waiting for <i>you</i>, depending on your roles: <span class="btn">My Recs for Approval</span>, <span class="btn">My POs to Issue</span>, <span class="btn">Vendors to Approve</span>, <span class="btn">My Invoices to Review</span>, <span class="btn">My Invoices for Payment Approval</span>, <span class="btn">My Invoices to Pay</span>. The Purchaser also has <span class="btn">Email a Reminder</span> at the right of these buttons.</li>
     <li>A number badge on the <span class="btn">Purchase Orders</span> tab and on those buttons counts what is waiting on you.</li>
     <li>Click a PO to open it. <span class="btn">← Back to Purchase Orders</span> returns to the list. <span class="btn">View Activity</span> at the bottom of a PO shows who did what and when.</li>
   </ul>
@@ -194,28 +196,30 @@ details[open] summary { margin-bottom: 6px; }
   </div></div>
   <div class="rolebox r-admin"><div class="who"><span class="role r-admin">Admin</span></div><div>
     <p>Deactivate and reactivate vendors, and manage a vendor's own logon, in Admin → Vendors. Deactivating also switches off the vendor's login.</p>
+    <p>Each vendor has a short <b>name</b> (used in lists and pickers) and a <b>legal name</b> (printed on the PO with the full address, when one is filled in). If a PO shows the wrong company name, correct the legal name as well as the short name. Every PO picks up the change the next time it is viewed, printed or turned into a PDF; copies already emailed or saved do not change.</p>
   </div></div>
 </section>
 
 <section id="s2">
   <h2><span class="num">2</span> Draft the purchase request <span class="status-pill s-draft">Draft</span></h2>
   <div class="stage-meta"><span><span class="role r-req">Requisitioner</span> does this step</span><span>Raising a request from a ticket does the same thing with some fields pre-filled (see the Ticketing guide)</span></div>
-  <p>On the Purchase Orders tab press <span class="btn">+ New Request</span>. You can only raise requests for the entities you are assigned to; if you try another entity you will see <i>"You can only create purchase requests for the entities you're assigned to."</i></p>
+  <p>On the Purchase Orders tab press <span class="btn">+ New Request</span>. You can only raise requests for the entities you are assigned to; if you try another entity you will see <i>"You can only create purchase requests for the entities you're assigned to."</i> The form works down from <b>Budget Type</b> to <b>Entity</b> to <b>Site</b>, then the budget category.</p>
 
   <h3>The header</h3>
   <div class="tablewrap"><table>
     <thead><tr><th>Field</th><th>What to enter</th></tr></thead>
     <tbody>
-      <tr><td class="field">Project *</td><td>Regular O&amp;M, Repower - Phase 1 or Repower - Phase 2. Choose it first: it filters the Entity and Budget Category lists, and it sets the invoice email.</td></tr>
-      <tr><td class="field">Entity *</td><td>The legal owner (an LP, such as SunE Alfred LP) the money belongs to.</td></tr>
+      <tr><td class="field">Requisitioner (who this request is for)</td><td>Only shown to people with <b>Rec for Others</b>. It starts as you; pick someone else (only active people who hold Purchase Rec are listed) to make the request on their behalf. They, not you, are then the requisitioner for its whole life: they confirm the work, review the invoices and close the PO. You make it and are the only one who can submit it, and the PO page says <i>Prepared and submitted by</i> you.</td></tr>
+      <tr><td class="field">Budget Type *</td><td>Regular Operations – Ground Mount, Regular Operations – Rooftop or Repower. Choose it first: it filters the Entity, Site and Budget Category lists, and it sets the invoice email. (An old retired type is not offered.)</td></tr>
+      <tr><td class="field">Entity</td><td>The legal owner (an LP, such as SunE Alfred LP) the money belongs to. Only the entities in the chosen budget type are listed.</td></tr>
       <tr><td class="field">Vendor</td><td>See step 1.</td></tr>
-      <tr><td class="field">Site</td><td>Only appears for an entity that has separate sites (today, Firelight Solar's rooftops), and is then required. An entity with no sites never asks.</td></tr>
+      <tr><td class="field">Site</td><td>Only appears for an entity that has separate sites (today, Firelight Solar's rooftops), and is then required. The ground-mount entities never ask. Firelight Operations LP is offered the rooftop sites under Rooftop and the ground-mount sites under Ground Mount. If the order is for several sites, tick <span class="field">Multiple sites</span> and tick two or more: the PO then says "Multiple sites" and its page lists which.</td></tr>
       <tr><td class="field">Description</td><td>A short summary shown in the PO list, e.g. "Inverter fans for Alfred".</td></tr>
       <tr><td class="field">Notes</td><td>Anything the approver should know.</td></tr>
-      <tr><td class="field">Budget Category *</td><td>Required. Also pick a <span class="field">Sub-Category</span> if there is one. The Budget tab reports spending against these.</td></tr>
+      <tr><td class="field">Budget Category *</td><td>Required. A category that has sub-categories also needs a <span class="field">Sub-Category</span>. Under the Planned Initiatives sub-category a required <span class="field">Initiative</span> dropdown appears as well: pick the specific initiative (Snow Camera, Fence Repairs and so on). The Budget tab reports spending against these.</td></tr>
       <tr><td class="field">Vendor Quote #</td><td>The vendor's own quote number, if there is one.</td></tr>
-      <tr><td class="field">Chargeable Expense</td><td>A Yes/No tick that is printed on the PO. Tick it if the expense is chargeable.</td></tr>
-      <tr><td class="field">Send Invoices To</td><td>Set by the project; you cannot change it here. It is printed on the PO so the vendor knows where to send the invoice.</td></tr>
+      <tr><td class="field">Re-billed to *</td><td>Appears by itself, and is required, when the expense is one that gets re-billed (an entity that can re-bill, such as Firelight Operations LP, under an O&amp;M Overage category). Choose the other entity of the same budget type that will be charged. The PO is then a chargeable expense, counted in that entity's budget, and says so on the printed PO. There is no Chargeable Expense tick box any more.</td></tr>
+      <tr><td class="field">Send Invoices To</td><td>Set by the budget type; you cannot change it here. It is printed on the PO so the vendor knows where to send the invoice.</td></tr>
       <tr><td class="field">Quote File</td><td>Attach the vendor's quote as a PDF. The page reads it and offers what it found (vendor, quote number, lines, tax, shipping). Tick what you want and press apply: <b>nothing you already typed is overwritten without your say-so</b>. A scanned picture has no text to read, so type those by hand.</td></tr>
       <tr><td class="field">Sales Tax %, Markup %, Shipping/Handling, Credit</td><td>Feed the totals. Markup and shipping only appear when the request has part lines.</td></tr>
       <tr><td class="field">Currency</td><td>The PO's currency. Budget reporting counts non-CAD POs at face value (no exchange rate).</td></tr>
@@ -239,7 +243,7 @@ details[open] summary { margin-bottom: 6px; }
   </ul>
 
   <h3>Saving</h3>
-  <p>Press <span class="btn">Save Draft</span>. The required items are the Project, Entity, Vendor, Budget Category, at least one line, and a Site where the entity has sites. The ones you missed are outlined in red. A draft carries a <b>DRAFT</b> watermark on its printed view. A draft can be edited with <span class="btn">Edit Draft</span> and deleted by someone who can raise requests; <b>only drafts can be deleted</b>. Anything later is voided instead.</p>
+  <p>Press <span class="btn">Save Draft</span>. The required items are the Budget Type, Entity, Vendor, Budget Category (with its Sub-Category and Initiative where they apply), at least one line, a Site where the entity has sites, and Re-billed to where it appears. The ones you missed are outlined in red. A draft carries a <b>DRAFT</b> watermark on its printed view. A draft can be edited with <span class="btn">Edit Draft</span>. Only an admin can delete a draft (or a voided PO); anything that has been submitted is voided instead.</p>
   <div class="callout warn"><b class="lbl">Check before you save</b><p>A part line left without a choice, a consumable over its limit, or a spare that is not on the entity's list will stop the save and be highlighted. Fix the highlighted line and save again.</p></div>
 </section>
 
@@ -251,6 +255,7 @@ details[open] summary { margin-bottom: 6px; }
       <li>Open the draft and press <span class="btn">Submit</span>. It becomes <b>Requested</b>. Nothing goes to the vendor yet.</li>
       <li>You can still change it with <span class="btn">Edit Request</span> while it is Requested (only you or an admin). This is how you fix something an approver put on hold for.</li>
       <li>If you hold Purchase Rec but have no permission for that entity, Submit is disabled and says so.</li>
+      <li><b>Only the person who made a draft can submit it</b> (admin is not an exception). Anyone else sees <i>"Only … can submit this draft."</i> With Rec for Others, the person who prepared it submits it, and the person it is for becomes the requisitioner.</li>
     </ul>
   </div></div>
 </section>
@@ -258,7 +263,7 @@ details[open] summary { margin-bottom: 6px; }
 <section id="s4">
   <h2><span class="num">4</span> Approval <span class="status-pill s-appr">Approved</span></h2>
   <div class="stage-meta"><span><span class="role r-appr">Approver</span> does this step</span><span><span class="role r-req">Requisitioner</span> waits, then may need to fix</span></div>
-  <p>Requests waiting for you are under <span class="btn">My POs for Approval</span>. Open one to review it. <span class="btn">View PO</span> shows it laid out as the finished PO, with markup, tax and total, so you can see exactly what you are signing.</p>
+  <p>Requests waiting for you are under <span class="btn">My Recs for Approval</span>. Open one to review it. <span class="btn">View PO</span> shows it laid out as the finished PO, with markup, tax and total, so you can see exactly what you are signing.</p>
   <div class="rolebox r-appr"><div class="who"><span class="role r-appr">Approver</span></div><div>
     <ul>
       <li><span class="btn">Approve</span>: the request becomes <b>Approved</b> and your name and the date go on the PO. Add your signature once under <span class="btn">My Signature</span> in the page header so it prints on every PO you approve.</li>
@@ -278,16 +283,16 @@ details[open] summary { margin-bottom: 6px; }
 
 <section id="s5">
   <h2><span class="num">5</span> Issue the PO and tell the vendor <span class="status-pill s-issued">PO Issued</span></h2>
-  <div class="stage-meta"><span><span class="role r-issue">PO Issuer</span> does this step</span></div>
+  <div class="stage-meta"><span><span class="role r-issue">Purchaser</span> does this step</span></div>
   <p>Approved requests waiting to be turned into POs are under <span class="btn">My POs to Issue</span>.</p>
-  <div class="rolebox r-issue"><div class="who"><span class="role r-issue">PO Issuer</span></div><div>
+  <div class="rolebox r-issue"><div class="who"><span class="role r-issue">Purchaser</span></div><div>
     <ol class="steps">
       <li>Open the approved request and press <span class="btn">Issue PO</span>. The page works out the next PO number (for example <code>PO-03-26-007</code>) and asks <i>Assign PO number …?</i></li>
       <li>Press <span class="btn">Confirm PO</span>. The request becomes <b>PO Issued</b>. It is blocked if the vendor is not approved.</li>
-      <li>Send it to the vendor. <span class="btn">Print PO</span> and <span class="btn">Download PDF</span> make the document. <span class="btn">Email Vendor</span> downloads a ready-to-send email draft (with the PDF) addressed to the vendor, with the entity in the subject. It is only offered once the PO has a number and the vendor has an email on file.</li>
-      <li>The PO then shows who has told the vendor: a green <b>Vendor contacted</b> (with who, when, and how) or an amber <b>Not contacted</b>. Pressing <span class="btn">Email Vendor</span> sets it the first time. If you called or emailed from your own mail, press <span class="btn">Mark vendor contacted</span>. <span class="btn">Clear contacted</span> undoes it.</li>
+      <li>Send it to the vendor. <span class="btn">Print PO</span> and <span class="btn">Download PDF</span> make the document. <span class="btn">Email Vendor</span> downloads <b>one</b> file: a ready-to-send email draft (with the PDF attached) addressed to the vendor, with the entity in the subject and the requisitioner copied. If you have saved an email signature (the <span class="btn">My Email Signature</span> button in the page header; copy it from Outlook once and paste it in), it is added under the message. It is only offered once the PO has a number and the vendor has an email on file. The PO names the vendor by its legal name, with its address.</li>
+      <li>The PO then shows who has told the vendor: a green <b>Vendor contacted</b> (with who, when, and how) or an amber <b>Not contacted</b>. Pressing <span class="btn">Email Vendor</span> sets it the first time. If you called or emailed from your own mail, press <span class="btn">Mark vendor contacted</span>. <span class="btn">Clear contacted</span> undoes it. <b>Until the vendor is marked contacted, the PO stays with the Purchaser</b>: you are shown as responsible for the next action (<i>Email Vendor</i>) and it stays in <span class="btn">My POs to Issue</span>, with its badge count. Once the vendor is contacted it passes to the requisitioner.</li>
     </ol>
-    <p class="small">The printed PO has the same layout for every entity: the header lists the PO date, PO number, Requisitioner, Budget Category and Chargeable Expense, with the entity named as the company and in Bill To, then the line items, the approver's signature and the invoice email address.</p>
+    <p class="small">The printed PO has the same layout for every entity: the header lists the PO date, PO number, the Site (only when the PO has one that is not just the entity), Requisitioner, Budget Category (with its sub-category and initiative) and Chargeable Expense (including who it is re-billed to), with the entity named as the company and in Bill To, then the line items, the approver's signature and the invoice email address.</p>
   </div></div>
   <div class="rolebox r-req"><div class="who"><span class="role r-req">Requisitioner</span></div><div>
     <p>From here the PO is yours to track. You will confirm the parts or work in step 6, review invoices in step 8, and close it in step 11.</p>
@@ -386,7 +391,7 @@ details[open] summary { margin-bottom: 6px; }
   <p>The system does <b>not</b> send money. You pay by your own means (EFT, cheque), then record it.</p>
   <div class="rolebox r-pay"><div class="who"><span class="role r-pay">Payment</span></div><div>
     <ol class="steps">
-      <li>Open <span class="btn">My Invoices to Pay</span>. Filter by batch if you like (it shows "x of y paid"), and <span class="btn">Download List (Excel)</span> for your own records: an Excel file with the batch number, who approved it and when, plus the vendor, PO, invoice number and amount, with columns already sized and a link that opens each invoice.</li>
+      <li>Open <span class="btn">My Invoices to Pay</span>. Filter by batch if you like (it shows "x of y paid"), and The list has a <span class="field">Budget Type</span> column; use the ▾ on its heading (and on the other headings) to filter, for example to Regular Operations or Repower. <span class="btn">Download List (Excel)</span> gives you the list as a spreadsheet for your own records: the batch number, vendor, PO number, budget type, entity, budget category, <b>PO description</b>, invoice number, amount and currency, who approved it and when, and a link that opens each invoice, with columns already sized. It follows your filters.</li>
       <li>After paying an invoice, set the <b>date paid</b> and optionally a <b>reference</b> (cheque, EFT or transaction number), then press <span class="btn">Confirm Paid</span>. The same box is on the PO's Receipts &amp; Invoices table. <b>Clear</b> reverses it.</li>
       <li>A held invoice cannot be marked paid until the supervisor releases it.</li>
       <li>When every invoice on a PO is paid, set the PO's <span class="field">Payment Status</span> dropdown to <b>Paid</b>. (It is also available as Unpaid or Partially Paid. It refuses Paid until every invoice is marked paid.)</li>
@@ -410,7 +415,7 @@ details[open] summary { margin-bottom: 6px; }
   <h2>After the PO and in special cases</h2>
   <h3>Voiding a PO</h3>
   <div class="rolebox r-admin"><div class="who"><span class="role r-admin">Admin</span></div><div>
-    <p>A PO past Draft is never deleted: an admin <b>voids</b> it, with a reason, and it stays on file. You cannot void a PO if its parts were already received, an invoice on it is paid or approved for payment, or it is closed. Reverse those first (an inventory adjustment for received stock, withdraw the approval, clear the payment). A voided PO keeps a read-only list of its receipts and invoices so the files can still be opened.</p>
+    <p>A PO past Draft is never deleted by the normal route: an admin <b>voids</b> it, with a reason, and it stays on file. An admin can then <span class="btn">Delete</span> a voided PO (or a draft) if it has to go; PO History keeps the record of what happened to it. You cannot void a PO if its parts were already received, an invoice on it is paid or approved for payment, or it is closed. Reverse those first (an inventory adjustment for received stock, withdraw the approval, clear the payment). A voided PO keeps a read-only list of its receipts and invoices so the files can still be opened.</p>
   </div></div>
   <h3>Related POs</h3>
   <p>Open a PO and look under <b>Related POs</b>. POs from the same vendor that share an invoice number or invoice file appear automatically. People with a PO role can also link two POs by hand by typing the other PO's number (<i>"There is no PO numbered …"</i>, <i>"A PO can't be linked to itself."</i> and <i>"Those two POs are already linked."</i> are the refusals).</p>
@@ -418,9 +423,11 @@ details[open] summary { margin-bottom: 6px; }
   <p>A PO can carry a link to a ticket so each can find the other. See the Ticketing guide. The number must look like <code>TK-06-26-001</code>.</p>
   <h3>Who can see history and money reports</h3>
   <ul>
-    <li><b>PO History</b> tab (admin, Invoice Matching, Payment Approval, Payment, Purchase Rec Approval and PO Issue): a tamper-proof record of every change, who made it and when, with filters and a CSV export.</li>
-    <li><b>Budget</b> tab (admin only for now): each entity's budget against issued POs, approved invoices and what is still to be invoiced, by category. Only an admin edits the budget numbers.</li>
+    <li><b>PO History</b> tab (admin, Invoice Matching, Payment Approval, Payment, Purchase Rec Approval and Purchaser): a tamper-proof record of every change, who made it and when, with filters and a CSV export.</li>
+    <li><b>Budget</b> tab (restricted for now): each entity's budget against issued POs, approved invoices and what is still to be invoiced, by category. Only people who have been given the right can change the budget numbers.</li>
   </ul>
+  <h3>Email a Reminder (Purchaser)</h3>
+  <p>The Purchaser has an <span class="btn">Email a Reminder</span> button at the right of the view buttons. It lists the people who have something waiting on them (most first; only active people whose login is an email address): requests waiting for their approval and invoices waiting for their payment approval. Pick one, read the subject and message, and press <span class="btn">Create Email Draft</span>: a draft email is downloaded and opens in your email program. The system does not send it, and one person at a time.</p>
 </section>
 
 <section id="roles">
@@ -429,9 +436,9 @@ details[open] summary { margin-bottom: 6px; }
   <div class="tablewrap"><table>
     <thead><tr><th>Role</th><th>Steps</th><th>Your lists</th><th>Remember</th></tr></thead>
     <tbody>
-      <tr><td><span class="role r-req">Requisitioner</span></td><td>2, 3, 4 (fix), 6, 8, 11</td><td>All POs, My Invoices to Review</td><td>You stay responsible for a PO you raised: receive it, review its invoices, close it. Only you (or an admin) can.</td></tr>
-      <tr><td><span class="role r-appr">Approver</span></td><td>4</td><td>My POs for Approval</td><td>Approve, hold or reject. Rejecting needs a reason. Blocked if the vendor is not approved.</td></tr>
-      <tr><td><span class="role r-issue">PO Issuer</span></td><td>5</td><td>My POs to Issue</td><td>Confirm the PO number, send the PO, mark the vendor contacted.</td></tr>
+      <tr><td><span class="role r-req">Requisitioner</span></td><td>2, 3, 4 (fix), 6, 8, 11</td><td>All POs, My Invoices to Review</td><td>You stay responsible for a PO that is yours (made by you, or for you with Rec for Others): receive it, review its invoices, close it. Only you (or an admin) can.</td></tr>
+      <tr><td><span class="role r-appr">Approver</span></td><td>4</td><td>My Recs for Approval</td><td>Approve, hold or reject. Rejecting needs a reason. Blocked if the vendor is not approved.</td></tr>
+      <tr><td><span class="role r-issue">Purchaser</span></td><td>5</td><td>My POs to Issue</td><td>Confirm the PO number, send the PO, mark the vendor contacted (the PO stays with you until then). Email a Reminder.</td></tr>
       <tr><td><span class="role r-vend">Vendor Approver</span></td><td>1</td><td>Vendors to Approve</td><td>A pending vendor blocks approval and issue.</td></tr>
       <tr><td><span class="role r-match">Invoice Matching</span></td><td>7</td><td>Receipts &amp; Invoices on each PO</td><td>Add the invoice, check the comparison, flag "over the PO", match it to a receipt.</td></tr>
       <tr><td><span class="role r-sup">Payment Approval</span></td><td>9</td><td>My Invoices for Payment Approval</td><td>Approve in batches. Hold or send back with a reason.</td></tr>
@@ -452,14 +459,15 @@ details[open] summary { margin-bottom: 6px; }
       <tr><td>"<i>An invoice on hold can't be approved — release it first.</i>"</td><td>Press Release, or ask the person who held it.</td></tr>
       <tr><td>"<i>This invoice is for more than the PO: void the PO and regenerate it at the new amount instead.</i>"</td><td>Use Void &amp; regenerate PO, or ask accounting to clear a wrong flag.</td></tr>
       <tr><td>"<i>Every invoice must be marked paid first.</i>"</td><td>Payment Status can't be Paid until each invoice is confirmed paid.</td></tr>
-      <tr><td>"<i>Only a draft can be deleted — void the PO instead, which keeps it on file.</i>"</td><td>Ask an admin to void it.</td></tr>
+      <tr><td>"<i>Only a draft or a voided PO can be deleted — void the PO first.</i>"</td><td>Only an admin deletes, and only a draft or a voided PO. Ask an admin to void it first.</td></tr>
+      <tr><td>"<i>Only … can submit this draft.</i>"</td><td>Only the person who made the draft can submit it. Ask them, or make a new request yourself.</td></tr>
       <tr><td>Close PO button is missing</td><td>Check, in this order: parts Received / services Complete, Payment Status Paid, every invoice approved and paid, every receipt matched. For a pre-paid PO with spare parts, Received must be set.</td></tr>
       <tr><td>Invoice duplicate message</td><td>The vendor already has that invoice number. Explain why it is separate, or it is probably a duplicate.</td></tr>
     </tbody>
   </table></div>
 </section>
 
-<footer><span>The other guides: <a href="gcs-inventory-guide.html">Inventory Guide</a> · <a href="gcs-ticketing-guide.html">Ticketing Guide</a></span><span>Written from how the system works in November 2026. If a button or message differs from this guide, the screen is right: tell an admin.</span></footer>
+<footer><span>The other guides: <a href="gcs-inventory-guide.html">Inventory Guide</a> · <a href="gcs-ticketing-guide.html">Ticketing Guide</a></span><span>Written from how the system works in December 2026. If a button or message differs from this guide, the screen is right: tell an admin.</span></footer>
 </div>
 <script>window.addEventListener('beforeprint', function () { document.querySelectorAll('details').forEach(function (d) { d.open = true }) })</script>
 </body>

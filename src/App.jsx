@@ -1405,6 +1405,7 @@ function App() {
       'Invoice Approval': u.roles?.includes('invoice_approval') ? 'Yes' : '',
       Payment: u.roles?.includes('payment') ? 'Yes' : '',
       'Vendor Approval': u.roles?.includes('vendor_approval') ? 'Yes' : '',
+      Budget: u.roles?.includes('budget') ? 'Yes' : '',
       Active: u.active ? 'Yes' : 'No',
     }))
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(userRows), 'Users')
@@ -1529,6 +1530,9 @@ function App() {
       if (truthyCsvFlag(getCell(row, 'Invoice Approval'))) roles.push('invoice_approval')
       if (truthyCsvFlag(getCell(row, 'Payment'))) roles.push('payment')
       if (truthyCsvFlag(getCell(row, 'Vendor Approval'))) roles.push('vendor_approval')
+      // a file from before this role existed has no such column: leave the person's setting alone
+      const budgetCell = getCell(row, 'Budget')
+      if (budgetCell !== undefined ? truthyCsvFlag(budgetCell) : existing.roles?.includes('budget')) roles.push('budget')
       const activeCell = getCell(row, 'Active')
       const active = activeCell !== undefined ? truthyCsvFlag(activeCell) : true
       rows.push({
@@ -5494,7 +5498,7 @@ function App() {
   // Saves the budget amounts an admin changed in the Budget tab: [{ projectId, categoryId, subcategoryId, amount }],
   // where an amount of null means "not budgeted" (the row is removed).
   async function handleSaveBudgetAmounts(year, entries) {
-    if (!canEditBudget(loggedInUser)) return { ok: false, message: 'Only an admin can change the budget.' }
+    if (!canEditBudget(loggedInUser)) return { ok: false, message: 'Only an admin or someone with the Budget role can change the budget.' }
     const sameCell = (b, e) =>
       b.year === year &&
       b.project_id === e.projectId &&
@@ -5528,6 +5532,7 @@ function App() {
     await loadBudgetAmounts()
     if (failed) {
       console.error(failed.error)
+      if (failed.error.code === '42501') return { ok: false, message: 'The database did not allow that change. If you have the Budget role, an admin needs to run supabase/add_budget_role.sql first.' }
       return { ok: false, message: 'Could not save the budget — check the console for details. Some amounts may have been saved.' }
     }
     return { ok: true, message: `Budget saved (${entries.length} amount${entries.length === 1 ? '' : 's'} changed).` }

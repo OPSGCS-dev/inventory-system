@@ -1,6 +1,8 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useMemo, useRef, useState } from 'react'
 import Papa from 'papaparse'
+import * as XLSX from 'xlsx'
 import { buildBudgetReport, budgetYears, emptyAmounts, poSpend, remainingOf } from '../budget'
+import { buildBudgetWorkbook, readBudgetWorkbook } from '../budgetExcel'
 import { downloadCsv } from '../stockUtils'
 import { formatAmountWhole, formatDate, formatMoney, poStatusLabel, programLabel, rebillEntityId } from '../utils'
 
@@ -40,7 +42,9 @@ function BudgetTab({
   canEdit,
   onSaveBudget,
 }) {
-  const defaultProgramId = (programs.find((g) => g.active !== false) || programs[0])?.id ?? null
+  // Retired budget types (e.g. the old Regular O&M) are not offered here.
+  const budgetPrograms = programs.filter((g) => g.active !== false)
+  const defaultProgramId = budgetPrograms[0]?.id ?? null
   const [programId, setProgramId] = useState(defaultProgramId)
   const [year, setYear] = useState(new Date().getFullYear())
   const [view, setView] = useState('detail') // 'detail' | 'summary'
@@ -51,9 +55,11 @@ function BudgetTab({
   const [extraSiteIds, setExtraSiteIds] = useState([])
   const [saving, setSaving] = useState(false)
   const [status, setStatus] = useState(null)
+  const [importNotes, setImportNotes] = useState(null) // { ok, lines }: what the last Excel import read and skipped
+  const fileInput = useRef(null)
 
   // Until add_projects_layer.sql has been run there are no budget types, and every category belongs to one budget.
-  const activeProgramId = programs.some((g) => g.id === programId) ? programId : defaultProgramId
+  const activeProgramId = budgetPrograms.some((g) => g.id === programId) ? programId : defaultProgramId
 
   const report = useMemo(
     () =>
@@ -139,6 +145,7 @@ function BudgetTab({
     setDraft({})
     setExtraSiteIds([])
     setEditing(true)
+    setImportNotes(null)
     setDrill(null)
   }
 
@@ -199,6 +206,7 @@ function BudgetTab({
     if (result.ok) {
       setEditing(false)
       setDraft({})
+      setImportNotes(null)
       flash(true, result.message)
     } else {
       flash(false, result.message)
@@ -242,16 +250,82 @@ function BudgetTab({
     return any ? String(Math.round(total * 100) / 100) : ''
   }
 
+  // ---- Excel template and import ----
+  // The template is the edit grid for every entity of this budget type, with the saved amounts filled in; the import
+  // reads such a file into the grid (nothing is saved until Save budget), so it can be checked first.
+  const typeEntities = projects
+    .filter((p) => !activeProgramId || programSites.some((ps) => ps.program_id === activeProgramId && ps.project_id === p.id))
+    .sort((a, b) => a.name.localeCompare(b.name))
+  const activeProgramName = programs.find((g) => g.id === activeProgramId)?.name || ''
+  const excelCategories = () =>
+    editCategories.map((row) => ({
+      categoryId: row.categoryId,
+      label: row.label,
+      subs: subsOf(row.categoryId).map((sc) => ({ id: sc.id, name: sc.name })),
+    }))
+
+  function downloadTemplate() {
+    const wb = buildBudgetWorkbook({
+      year,
+      programName: activeProgramName,
+      entities: typeEntities,
+      categories: excelCategories(),
+      amountOf: (siteId, categoryId, subId) => {
+        const text = original(siteId, categoryId, subId)
+        return text === '' ? null : Number(text)
+      },
+    })
+    const slug = activeProgramName.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')
+    XLSX.writeFile(wb, `budget-${year}${slug ? '-' + slug : ''}-template.xlsx`)
+  }
+
+  async function importExcel(file) {
+    if (!file) return
+    let result
+    try {
+      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' })
+      result = readBudgetWorkbook(wb, { year, programName: activeProgramName, entities: typeEntities, categories: excelCategories() })
+    } catch (err) {
+      console.error(err)
+      result = { ok: false, error: 'That file could not be read as an Excel workbook.' }
+    }
+    if (!result.ok) {
+      setImportNotes({ ok: false, lines: [result.error] })
+      return
+    }
+    const next = { ...draft }
+    const newSites = new Set()
+    let changed = 0
+    for (const c of result.cells) {
+      const k = cellKey(c.entityId, c.categoryId, c.subId)
+      if (String(c.value) !== String(inputValue(c.entityId, c.categoryId, c.subId)).trim().replace(/,/g, '')) changed += 1
+      next[k] = String(c.value)
+      if (!report.sites.some((x) => x.id === c.entityId)) newSites.add(c.entityId)
+    }
+    setDraft(next)
+    if (newSites.size > 0) setExtraSiteIds((ids) => [...new Set([...ids, ...newSites])])
+    const list = (items) => items.slice(0, 8).join('; ') + (items.length > 8 ? `; and ${items.length - 8} more` : '')
+    const lines = [
+      result.cells.length === 0
+        ? 'The file has no amounts to import.'
+        : `Read ${result.cells.length} amount${result.cells.length === 1 ? '' : 's'} from the file; ${changed} differ from what was on screen. Check them below, then press Save budget to keep them.`,
+    ]
+    if (result.skippedEntities.length) lines.push(`Skipped columns that are not an entity of this budget type: ${list(result.skippedEntities)}.`)
+    if (result.badRows.length) lines.push(`Skipped rows that match no category or sub-category: ${list(result.badRows)}.`)
+    if (result.badCells.length) lines.push(`Skipped cells that are not a number: ${list(result.badCells)}.`)
+    setImportNotes({ ok: result.cells.length > 0, lines })
+  }
+
   return (
     <div className="card budget-card">
       <div className="card-header">
         <h2>Budget</h2>
         <div className="budget-controls">
-          {programs.length > 0 && (
+          {budgetPrograms.length > 0 && (
             <label>
               Budget Type{' '}
               <select value={activeProgramId ?? ''} disabled={editing} onChange={(e) => { setProgramId(Number(e.target.value)); setDrill(null) }}>
-                {programs.map((g) => (
+                {budgetPrograms.map((g) => (
                   <option key={g.id} value={g.id}>{programLabel(g)}</option>
                 ))}
               </select>
@@ -293,8 +367,15 @@ function BudgetTab({
           </p>
           <div className="edit-toolbar">
             <button className="btn-primary" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save budget'}</button>
-            <button className="btn-secondary" onClick={() => { setEditing(false); setDraft({}) }} disabled={saving}>Cancel</button>
+            <button className="btn-secondary" onClick={() => { setEditing(false); setDraft({}); setImportNotes(null) }} disabled={saving}>Cancel</button>
             <button className="btn-secondary" onClick={copyFromPreviousYear} disabled={saving}>Fill empty amounts from {year - 1}</button>
+            <button className="btn-secondary" onClick={downloadTemplate} disabled={saving} title="An Excel file with every entity and category of this budget type and its saved amounts, for accounting to fill in">
+              Download Excel template
+            </button>
+            <button className="btn-secondary" onClick={() => fileInput.current?.click()} disabled={saving} title="Read amounts from a filled-in template; they are checked here before anything is saved">
+              Import from Excel
+            </button>
+            <input ref={fileInput} type="file" accept=".xlsx,.xls" hidden onChange={(e) => { importExcel(e.target.files?.[0]); e.target.value = '' }} />
             {siteChoices.length > 0 && (
               <select
                 value=""
@@ -308,6 +389,16 @@ function BudgetTab({
               </select>
             )}
           </div>
+          {importNotes && (
+            <div className={'status ' + (importNotes.ok ? 'ok' : 'err')} style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+              <div>
+                {importNotes.lines.map((line, i) => (
+                  <div key={i}>{line}</div>
+                ))}
+              </div>
+              <button className="btn-secondary" onClick={() => setImportNotes(null)}>Dismiss</button>
+            </div>
+          )}
           <div className="budget-scroll">
             <table className="budget-table budget-edit">
               <thead>

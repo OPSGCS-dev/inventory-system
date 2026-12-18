@@ -420,6 +420,8 @@ export const PO_ROLE_OPTIONS = [
   { value: 'invoice_approval', label: 'Payment Approval' },
   { value: 'payment', label: 'Payment' },
   { value: 'vendor_approval', label: 'Vendor Approval' },
+  // May change the amounts on the Budget tab (add_budget_role.sql); admin can too
+  { value: 'budget', label: 'Budget' },
 ]
 
 // Roles whose access can be narrowed to specific entities via the Users
@@ -674,16 +676,17 @@ export function canViewPoHistory(user) {
   )
 }
 
-// The Budget tab (budget against issued POs and approved invoices). Admin only for the launch; to open it to the
-// accounting roles again, return ['admin', 'invoice_matching', 'invoice_approval', 'payment'].some(...) here (the
-// database already lets those roles read it: add_budget_amounts.sql). Only an admin changes the amounts.
+// The Budget tab (budget against issued POs and approved invoices). For now only admin and the Budget role see it
+// (the people who change it have to). To open it to every signed-in person later, return true here after the
+// vendor check AND widen can_view_budget() in the database (add_budget_role.sql has the line to change).
+// Only admin and the Budget role change the amounts (can_edit_budget() in the database).
 export function canViewBudget(user) {
   if (!user || isVendorUser(user)) return false
-  return isAdmin(user)
+  return isAdmin(user) || userHasRole(user, 'budget')
 }
 
 export function canEditBudget(user) {
-  return isAdmin(user)
+  return !!user && !isVendorUser(user) && (isAdmin(user) || userHasRole(user, 'budget'))
 }
 
 // Accounting Audit (inventory vs accounting's books). Admin only for the launch; to open it to the accounting
